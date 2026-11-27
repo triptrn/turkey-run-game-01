@@ -83,7 +83,32 @@ export function createAudio() {
       tone(600, 0.12, 'sawtooth', 0.1, 320, 0.2);
     },
     step() {
-      noiseBurst(0.05, 0.05, 700);
+      // Footsteps vary a little each stride, like real feet.
+      noiseBurst(0.05, 0.04 + Math.random() * 0.02, 600 + Math.random() * 200);
+    },
+    // Heavy farmer thud: low, dull, and a little louder.
+    farmerStep() {
+      noiseBurst(0.08, 0.1, 260);
+      tone(90, 0.08, 'sine', 0.1, 60);
+    },
+    // Wing flap on take-off: a quick whoosh of air.
+    flap() {
+      noiseBurst(0.16, 0.1, 900);
+      tone(300, 0.14, 'sine', 0.06, 520);
+    },
+    // The farmer's angry grunt the moment he spots the turkey.
+    grunt() {
+      tone(150, 0.18, 'square', 0.09, 95);
+      tone(120, 0.14, 'square', 0.07, 80, 0.12);
+    },
+    // Slide-whistle telegraph before a knife drops or is thrown.
+    warn() {
+      tone(1250, 0.42, 'sine', 0.09, 480);
+    },
+    // Near-miss chime: two bright blips.
+    nearMiss() {
+      tone(1500, 0.07, 'triangle', 0.12, 1500, 0);
+      tone(1900, 0.1, 'triangle', 0.1, 1900, 0.08);
     },
     jump() {
       tone(280, 0.16, 'sine', 0.14, 620);

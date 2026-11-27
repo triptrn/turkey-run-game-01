@@ -60,7 +60,7 @@ function runWithHops(world, seconds) {
       if (!t.onGround) return false;
       for (const knife of world.level.stuckKnives) {
         const gap = knife.x - (t.x + t.width);
-        if (gap > 0 && gap < 120) return true;
+        if (gap > 0 && gap < 55) return true;
       }
       // Hop a knife that is about to land on the turkey's head.
       for (const k of world.knives) {
@@ -114,7 +114,8 @@ export function stageShot(name, world) {
   }
   if (name === 'chase') {
     // Barn stage, farmer right behind the turkey in full chase.
-    runWithHops(world, 30);
+    // 20 seconds of scripted play lands in the barn, not the kitchen.
+    runWithHops(world, 20);
     if (s.over) {
       s.over = false;
       s.outcome = null;
@@ -130,7 +131,7 @@ export function stageShot(name, world) {
     f.spottedFlash = 1;
     s.turkey.invuln = 0;
     s.score = 120;
-    world.message = 'Keep dashing — the barn is ahead!';
+    world.message = 'Keep dashing — the kitchen is ahead!';
     world.messageTime = 5;
     return { screen: SCREEN_PLAY, best: 120, cameraX: null };
   }
@@ -151,7 +152,7 @@ export function stageShot(name, world) {
     const oven = world.level.ovens[0];
     oven.cycle = 0.4;
     oven.hot = true;
-    world.knives.push({ x: tk.x + 130, y: 190, vy: 480, kind: 'fall', rot: 0.3, thrown: false });
+    world.knives.push({ x: tk.x + 130, y: 190, vy: 480, kind: 'fall', rot: 0.3, thrown: false, warn: 0, minDist: 1e9, awarded: false });
     const f = s.farmer;
     f.x = 5920;
     f.y = GROUND_Y - f.height;

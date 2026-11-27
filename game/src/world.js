@@ -3,7 +3,7 @@
 // turkey's physics, the farmer's hunt, the knives and the oven, and keeps
 // score, distance, lives and the win/lose state. Everything here is pure
 // game logic; render.js only draws what this file reports.
-import { ESCAPE_X, FARMER, GROUND_Y, LEVEL_LENGTH, SCORE, STAGES, TURKEY, stageIndexAt } from './config.js';
+import { ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, SCORE, STAGES, TURKEY, stageIndexAt } from './config.js';
 import { makeRandom, range } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -60,6 +60,16 @@ export function createWorld(seed) {
     level: null,
     farmer: null,
     knives: [],
+    // Juice: one small pool of short-lived particles (feathers, sparks,
+    // dust, leaves, speed lines). Capped so the frame stays cheap.
+    particles: [],
+    shake: 0,
+    combo: 0,
+    comboTimer: 0,
+    stageBanner: null,
+    prevStage: -1,
+    leafTimer: 0.5,
+    dustTimer: 0.2,
     time: 0,
     knifeTimer: 0,
     throwTimer: 0,
@@ -71,6 +81,14 @@ export function createWorld(seed) {
     world.rng = makeRandom(seed);
     world.level = buildLevel(world.rng);
     world.knives = [];
+    world.particles = [];
+    world.shake = 0;
+    world.combo = 0;
+    world.comboTimer = 0;
+    world.prevStage = -1;
+    world.stageBanner = null;
+    world.leafTimer = 0.5;
+    world.dustTimer = 0.2;
     world.time = 0;
     world.knifeTimer = 2;
     world.throwTimer = 2;
@@ -101,6 +119,13 @@ export function createWorld(seed) {
         invuln: 0,
         stepTimer: 0,
         checkpoint: 130,
+        // Squash-and-stretch: 1 is rest; jump stretches, landing squashes.
+        squashX: 1,
+        squashY: 1,
+        // Forward lean while running fast, eased toward the speed.
+        lean: 0,
+        // Time spent airborne; a long fall lands heavier.
+        airTime: 0,
       },
       farmer: {
         x: 1100,
@@ -116,6 +141,8 @@ export function createWorld(seed) {
         loseTimer: 0,
         searchTimer: 0,
         spottedFlash: 0,
+        windup: 0,
+        stepTimer: 0,
       },
     };
     world.farmer = world.state.farmer;
@@ -147,6 +174,60 @@ function farmerSeesTurkey(world) {
   return true;
 }
 
+// --- Particles ----------------------------------------------------------
+// One small pool, swap-remove, no per-frame allocation beyond the
+// particle objects themselves (capped at 140, each living < 1.5s).
+const MAX_PARTICLES = 140;
+
+function spawnParticle(world, kind, x, y, vx, vy, life, size, color) {
+  if (world.particles.length >= MAX_PARTICLES) return;
+  world.particles.push({ kind, x, y, vx, vy, life, maxLife: life, size, color, rot: world.rng() * 6.28, spin: (world.rng() - 0.5) * 6 });
+}
+
+function burstFeathers(world, x, y) {
+  const colors = ['#c0392b', '#e67e22', '#f1c40f', '#7b4b2a', '#f9e79f'];
+  for (let i = 0; i < 14; i += 1) {
+    const a = world.rng() * Math.PI * 2;
+    const sp = 60 + world.rng() * 160;
+    spawnParticle(world, 'feather', x, y - 20, Math.cos(a) * sp, Math.sin(a) * sp - 120, 0.9 + world.rng() * 0.5, 5 + world.rng() * 5, colors[i % colors.length]);
+  }
+}
+
+function sparkle(world, x, y) {
+  for (let i = 0; i < 6; i += 1) {
+    const a = world.rng() * Math.PI * 2;
+    spawnParticle(world, 'spark', x, y, Math.cos(a) * 50, Math.sin(a) * 50, 0.45, 3 + world.rng() * 3, '#ffe45e');
+  }
+}
+
+function dustPuff(world, x, y, n) {
+  for (let i = 0; i < (n || 5); i += 1) {
+    spawnParticle(world, 'dust', x + (world.rng() - 0.5) * 36, y - 2, (world.rng() - 0.5) * 40, -14 - world.rng() * 22, 0.6 + world.rng() * 0.4, 4 + world.rng() * 5, 'rgba(214,186,150,0.55)');
+  }
+}
+
+function updateParticles(world, dt) {
+  for (let i = world.particles.length - 1; i >= 0; i -= 1) {
+    const p = world.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      world.particles[i] = world.particles[world.particles.length - 1];
+      world.particles.pop();
+      continue;
+    }
+    if (p.kind === 'feather') p.vy += 420 * dt;
+    if (p.kind === 'leaf') { p.vy += 26 * dt; p.vx += Math.sin(world.time * 3 + p.rot) * 14 * dt; }
+    if (p.kind === 'dust') p.vy -= 6 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.rot += p.spin * dt;
+  }
+}
+
+function comboMultiplier(world) {
+  return 1 + Math.min(Math.max(world.combo - 1, 0), 8) * SCORE.comboStep;
+}
+
 function hurtTurkey(world, events) {
   const t = world.state.turkey;
   if (t.invuln > 0) return events;
@@ -154,6 +235,10 @@ function hurtTurkey(world, events) {
   t.vy = -320;
   t.onGround = false;
   world.state.lives -= 1;
+  world.combo = 0;
+  world.comboTimer = 0;
+  world.shake = 9;
+  burstFeathers(world, t.x + t.width / 2, t.y + t.height / 2);
   world.message = 'OUCH! A life lost!';
   world.messageTime = 1.6;
   if (world.state.lives <= 0) {
@@ -170,6 +255,8 @@ function catchTurkey(world, events) {
   if (t.invuln > 0) return events;
   t.invuln = 2;
   world.state.lives -= 1;
+  world.shake = 9;
+  burstFeathers(world, t.x + t.width / 2, t.y + t.height / 2);
   world.message = 'CAUGHT by the farmer!';
   world.messageTime = 1.8;
   if (world.state.lives <= 0) {
@@ -202,27 +289,45 @@ export function stepWorld(world, dt, input, audio) {
   if (t.invuln > 0) t.invuln -= dt;
   if (t.dashCooldown > 0) t.dashCooldown -= dt;
 
-  // --- Turkey movement -------------------------------------------------
+  // --- Turkey movement: smooth accel/decel, never a snap ---------------
   const move = input.moveAxis();
   t.crouch = input.crouching() && t.onGround;
   t.hidden = turkeyHidden(world);
-  let speed = TURKEY.walkSpeed;
+  let targetSpeed = TURKEY.walkSpeed;
   if (t.dashTime > 0) {
     t.dashTime -= dt;
-    speed = TURKEY.dashSpeed;
+    targetSpeed = TURKEY.dashSpeed;
+    // Dash speed lines: a streak left behind every step while dashing.
+    spawnParticle(world, 'line', t.x + t.width / 2 - t.facing * 30, t.y + 14 + world.rng() * 30, -t.facing * 260, 0, 0.22, 2, 'rgba(255,240,200,0.7)');
   } else if (t.crouch) {
-    speed = 0;
+    targetSpeed = 0;
   }
-  t.vx = move * speed;
+  const targetVx = move * targetSpeed;
+  const rate = t.onGround ? (targetVx === 0 || Math.sign(targetVx) !== Math.sign(t.vx) ? TURKEY.decel : TURKEY.accel) : TURKEY.airAccel;
+  if (t.vx < targetVx) t.vx = Math.min(targetVx, t.vx + rate * dt);
+  else if (t.vx > targetVx) t.vx = Math.max(targetVx, t.vx - rate * dt);
   if (move !== 0) t.facing = move;
   t.x += t.vx * dt;
   t.x = Math.max(20, Math.min(LEVEL_LENGTH - 60, t.x));
+  // Forward lean grows with speed, eased so the body never snaps.
+  const leanTarget = Math.max(-0.14, Math.min(0.14, t.vx * 0.00045));
+  t.lean += (leanTarget - t.lean) * Math.min(1, dt * 8);
+  // Squash-and-stretch eases back to rest.
+  t.squashX += (1 - t.squashX) * Math.min(1, dt * 9);
+  t.squashY += (1 - t.squashY) * Math.min(1, dt * 9);
+
+  const wasAirborne = !t.onGround;
+  const fallSpeed = t.vy;
+  if (!t.onGround) t.airTime += dt;
 
   if (input.jumpPressed()) {
     if (t.onGround) {
       t.vy = -TURKEY.jumpSpeed;
       t.onGround = false;
+      t.squashY = 1.18;
+      t.squashX = 0.86;
       if (audio) audio.jump();
+      if (audio) audio.flap();
     } else if (t.dashCooldown <= 0 && t.dashTime <= 0) {
       // Air dash: Space in mid-air gives a burst of speed.
       t.dashTime = TURKEY.dashTime;
@@ -239,8 +344,16 @@ export function stepWorld(world, dt, input, audio) {
   t.y += t.vy * dt;
   if (t.y + t.height >= GROUND_Y) {
     t.y = GROUND_Y - t.height;
+    if (wasAirborne && fallSpeed > 300) {
+      // A weighty landing: squash, dust, and a tiny shake for hard falls.
+      t.squashY = 0.78;
+      t.squashX = 1.22;
+      dustPuff(world, t.x + t.width / 2, GROUND_Y, fallSpeed > 700 ? 8 : 5);
+      if (fallSpeed > 800) world.shake = Math.max(world.shake, 3);
+    }
     t.vy = 0;
     t.onGround = true;
+    t.airTime = 0;
   }
   if (t.onGround && Math.abs(t.vx) > 20) {
     t.stepTimer -= dt;
@@ -255,12 +368,46 @@ export function stepWorld(world, dt, input, audio) {
   s.distance = Math.max(s.distance, Math.floor(t.x / 50));
   const stageStart = STAGES[s.stage].from + 130;
   if (t.x > stageStart + 200) t.checkpoint = stageStart;
+  // A short intro banner slides in whenever a new stage begins.
+  if (world.prevStage !== s.stage) {
+    world.prevStage = s.stage;
+    world.stageBanner = { label: STAGES[s.stage].label, hint: STAGES[s.stage].hint, time: 2.4 };
+  }
+  if (world.stageBanner) {
+    world.stageBanner.time -= dt;
+    if (world.stageBanner.time <= 0) world.stageBanner = null;
+  }
+  // Combo clock: pickups within 4s of each other keep the chain alive.
+  if (world.comboTimer > 0) {
+    world.comboTimer -= dt;
+    if (world.comboTimer <= 0) world.combo = 0;
+  }
+  if (world.shake > 0) world.shake = Math.max(0, world.shake - dt * 22);
+  updateParticles(world, dt);
+  // Ambient life: drifting autumn leaves outdoors, floating dust motes
+  // in the barn and kitchen, so the air itself feels alive.
+  if (s.stage < 2) {
+    world.leafTimer -= dt;
+    if (world.leafTimer <= 0) {
+      world.leafTimer = 0.45 + world.rng() * 0.4;
+      spawnParticle(world, 'leaf', t.x + range(world.rng, -100, 900), -10 + world.rng() * 60, -30 - world.rng() * 30, 34 + world.rng() * 26, 4, 5 + world.rng() * 4, ['#e67e22', '#c0392b', '#f1c40f'][Math.floor(world.rng() * 3)]);
+    }
+  } else {
+    world.dustTimer -= dt;
+    if (world.dustTimer <= 0) {
+      world.dustTimer = 0.3 + world.rng() * 0.3;
+      spawnParticle(world, 'dust', t.x + range(world.rng, -80, 700), range(world.rng, 300, 560), -6 - world.rng() * 8, -4 - world.rng() * 6, 3.2, 2 + world.rng() * 2, 'rgba(255,228,170,0.35)');
+    }
+  }
 
-  // --- Collectibles ----------------------------------------------------
+  // --- Collectibles: combo scoring -------------------------------------
   for (const cob of world.level.corn) {
     if (!cob.taken && Math.abs(t.x + t.width / 2 - cob.x) < 44 && Math.abs(t.y + t.height / 2 - cob.y) < 56) {
       cob.taken = true;
-      s.score += SCORE.corn;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.corn * comboMultiplier(world));
+      sparkle(world, cob.x, cob.y);
       events |= EVENT_COLLECT;
       if (audio) audio.collect();
     }
@@ -268,16 +415,24 @@ export function stepWorld(world, dt, input, audio) {
   for (const feather of world.level.feathers) {
     if (!feather.taken && Math.abs(t.x + t.width / 2 - feather.x) < 46 && Math.abs(t.y + t.height / 2 - feather.y) < 58) {
       feather.taken = true;
-      s.score += SCORE.feather;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.feather * comboMultiplier(world));
+      sparkle(world, feather.x, feather.y);
       events |= EVENT_COLLECT;
       if (audio) audio.feather();
     }
   }
 
   // --- Stuck knives: jump them -----------------------------------------
+  // Forgiving by design: the blade is thin, so only the turkey's
+  // centre counts, and only while its feet are on the ground (bottom
+  // below 606). A jump clears it whenever it is timed at all — the
+  // blade punishes walking into it, not a slightly early jump.
   for (const knife of world.level.stuckKnives) {
-    if (t.invuln <= 0 && t.x + t.width > knife.x + 2 && t.x < knife.x + knife.width - 2 &&
-        t.y + t.height > GROUND_Y - knife.height + 8) {
+    const tcx = t.x + t.width / 2;
+    if (t.invuln <= 0 && tcx > knife.x - 4 && tcx < knife.x + knife.width + 4 &&
+        t.y + t.height > GROUND_Y - 6) {
       events = hurtTurkey(world, events);
       t.x -= 60 * t.facing;
       if (audio) audio.hurt();
@@ -305,30 +460,65 @@ export function stepWorld(world, dt, input, audio) {
     else audio.hissStop();
   }
 
-  // --- Falling knives in the barn and kitchen ---------------------------
+  // --- Falling knives: telegraphed, never a surprise -------------------
   world.knifeTimer -= dt;
   if (stage.knifeRate > 0 && world.knifeTimer <= 0) {
     world.knifeTimer = 1 / stage.knifeRate + world.rng() * 0.8;
+    let kx = t.x + range(world.rng, -160, 420);
+    // Never drop one dead-centre on the turkey's head: nudge the
+    // target aside so a player watching the warning can always dodge.
+    const tcx = t.x + t.width / 2;
+    if (Math.abs(kx - tcx) < 70) kx = tcx + (kx >= tcx ? 130 : -130);
+    // Keep the landing spot clear of stuck knives: a jump over one
+    // must never land on a falling blade.
+    for (const stuck of world.level.stuckKnives) {
+      if (Math.abs(kx - stuck.x) < 130) kx = stuck.x + (kx >= stuck.x ? 190 : -190);
+    }
+    kx = Math.max(100, Math.min(LEVEL_LENGTH - 100, kx));
     world.knives.push({
-      x: t.x + range(world.rng, -160, 420),
+      x: kx,
       y: -40,
       vy: 420 + stageIndexAt(t.x) * 60,
       kind: 'fall',
       rot: range(world.rng, -0.4, 0.4),
       thrown: false,
+      // Telegraph: it hangs and whistles for KNIFE_WARN before falling.
+      warn: KNIFE_WARN,
+      minDist: 1e9,
+      awarded: false,
     });
-    if (audio) audio.knife();
+    if (audio) audio.warn();
   }
   for (let i = world.knives.length - 1; i >= 0; i -= 1) {
     const k = world.knives[i];
-    if (k.kind === 'fall') {
+    const tcx = t.x + t.width / 2;
+    const tcy = t.y + t.height / 2;
+    if (k.warn > 0) {
+      // Still telegraphing: hover at the top, wobbling, not falling.
+      k.warn -= dt;
+      k.y = -40 + Math.sin(world.time * 14) * 4;
+    } else if (k.kind === 'fall') {
       k.y += k.vy * dt;
-      if (k.y > GROUND_Y) world.knives.splice(i, 1);
     } else {
       k.x += k.vx * dt;
       k.y += k.vy * dt;
       k.vy += 900 * dt;
-      if (k.y > GROUND_Y || k.x < 0 || k.x > LEVEL_LENGTH) world.knives.splice(i, 1);
+    }
+    // Closest the blade ever came: a near-miss is worth +5.
+    const d = Math.hypot(k.x - tcx, k.y - tcy);
+    if (d < k.minDist) k.minDist = d;
+    const out = k.y > GROUND_Y || k.x < 0 || k.x > LEVEL_LENGTH;
+    if (out) {
+      if (!k.awarded && k.minDist < 95) {
+        k.awarded = true;
+        s.score += SCORE.nearMiss;
+        world.message = 'Close! +5';
+        world.messageTime = 1.2;
+        world.shake = Math.max(world.shake, 3);
+        if (audio) audio.nearMiss();
+      }
+      world.knives.splice(i, 1);
+      continue;
     }
     if (t.invuln <= 0 && k.x > t.x - 6 && k.x < t.x + t.width + 6 && k.y > t.y - 10 && k.y < t.y + t.height) {
       events = hurtTurkey(world, events);
@@ -349,6 +539,7 @@ export function stepWorld(world, dt, input, audio) {
       // The red SPOTTED banner in the HUD carries the warning.
       events |= EVENT_SPOTTED;
       if (audio) audio.alarm();
+      if (audio) audio.grunt();
     }
   } else if (f.mode === FARMER_CHASE) {
     f.loseTimer += dt;
@@ -359,7 +550,8 @@ export function stepWorld(world, dt, input, audio) {
   }
 
   if (f.mode === FARMER_PATROL) {
-    f.vx = f.facing * FARMER.patrolSpeed;
+    const targetVx = f.facing * FARMER.patrolSpeed;
+    f.vx += Math.max(-FARMER.accel * dt, Math.min(FARMER.accel * dt, targetVx - f.vx));
     f.x += f.vx * dt;
     if (f.x < f.patrolMin) { f.x = f.patrolMin; f.facing = 1; }
     if (f.x > f.patrolMax) { f.x = f.patrolMax; f.facing = -1; }
@@ -376,23 +568,46 @@ export function stepWorld(world, dt, input, audio) {
     if (t.x > ESCAPE_X - 950) target = Math.min(t.x, ESCAPE_X - 140);
     const dir = target > f.x + f.width / 2 ? 1 : -1;
     f.facing = dir;
-    f.vx = dir * (FARMER.chaseSpeed + boost);
+    // Knife wind-up: the farmer plants his feet, raises his arm and
+    // the throw comes half a second later — always telegraphed.
+    if (f.windup > 0) {
+      f.windup -= dt;
+      f.vx += (0 - f.vx) * Math.min(1, dt * 10);
+      if (f.windup <= 0) {
+        const dirThrow = t.x > f.x ? 1 : -1;
+        world.knives.push({
+          x: f.x + f.width / 2,
+          y: GROUND_Y - 130,
+          vx: dirThrow * 380,
+          vy: -160,
+          kind: 'thrown',
+          rot: 0.7,
+          thrown: true,
+          warn: 0,
+          minDist: 1e9,
+          awarded: false,
+        });
+        if (audio) audio.knife();
+      }
+    } else {
+      const targetVx = dir * (FARMER.chaseSpeed + boost);
+      f.vx += Math.max(-FARMER.accel * dt, Math.min(FARMER.accel * dt, targetVx - f.vx));
+      world.throwTimer -= dt;
+      if (world.throwTimer <= 0 && Math.abs(t.x - f.x) < FARMER.throwRange && Math.abs(t.x - f.x) > 90) {
+        world.throwTimer = FARMER.throwEvery;
+        f.windup = FARMER.windup;
+        if (audio) audio.warn();
+      }
+    }
     f.x += f.vx * dt;
-    // Thrown carving knife while the chase is on.
-    world.throwTimer -= dt;
-    if (world.throwTimer <= 0 && Math.abs(t.x - f.x) < FARMER.throwRange && Math.abs(t.x - f.x) > 90) {
-      world.throwTimer = FARMER.throwEvery;
-      const dirThrow = t.x > f.x ? 1 : -1;
-      world.knives.push({
-        x: f.x + f.width / 2,
-        y: GROUND_Y - 130,
-        vx: dirThrow * 380,
-        vy: -160,
-        kind: 'thrown',
-        rot: 0.7,
-        thrown: true,
-      });
-      if (audio) audio.knife();
+    // Heavy farmer footsteps: a thud each stride while he runs.
+    if (Math.abs(f.vx) > 40) {
+      f.stepTimer -= dt;
+      if (f.stepTimer <= 0) {
+        f.stepTimer = 0.42;
+        if (audio) audio.farmerStep();
+        if (Math.abs(f.vx) > 120) dustPuff(world, f.x + f.width / 2, GROUND_Y, 2);
+      }
     }
     // A jump over the farmer only counts as caught while the turkey is
     // on the ground: leaping clean over him is a fair escape, so a
@@ -407,7 +622,8 @@ export function stepWorld(world, dt, input, audio) {
     const dir = f.lastSeenX > f.x ? 1 : -1;
     f.facing = dir;
     if (Math.abs(f.lastSeenX - f.x) > 30) {
-      f.vx = dir * FARMER.searchSpeed;
+      const targetVx = dir * FARMER.searchSpeed;
+      f.vx += Math.max(-FARMER.accel * dt, Math.min(FARMER.accel * dt, targetVx - f.vx));
       f.x += f.vx * dt;
     } else {
       f.vx = 0;
@@ -418,7 +634,8 @@ export function stepWorld(world, dt, input, audio) {
     const home = (f.patrolMin + f.patrolMax) / 2;
     const dir = home > f.x ? 1 : -1;
     f.facing = dir;
-    f.vx = dir * FARMER.patrolSpeed;
+    const targetVx = dir * FARMER.patrolSpeed;
+    f.vx += Math.max(-FARMER.accel * dt, Math.min(FARMER.accel * dt, targetVx - f.vx));
     f.x += f.vx * dt;
     if (Math.abs(home - f.x) < 24) f.mode = FARMER_PATROL;
   }

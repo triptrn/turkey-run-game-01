@@ -14,8 +14,13 @@ export const TURKEY = {
   dashSpeed: 280,
   dashTime: 0.35,
   dashCooldown: 0.6,
-  jumpSpeed: 560,
+  jumpSpeed: 660,
   gravity: 1500,
+  // Smooth movement: the turkey accelerates into a run and eases out of
+  // one instead of snapping between speeds.
+  accel: 1500,
+  decel: 2100,
+  airAccel: 900,
 };
 
 export const FARMER = {
@@ -29,13 +34,26 @@ export const FARMER = {
   loseSightTime: 2.4,
   throwEvery: 2.6,
   throwRange: 520,
+  accel: 1000,
+  // Knife wind-up: the farmer pauses and raises his arm this long
+  // before a throw, so the throw is always telegraphed.
+  windup: 0.5,
 };
+
+// A falling knife hangs in the air, whistling, this long before it
+// drops — the telegraph that makes every knife dodgeable.
+export const KNIFE_WARN = 0.5;
 
 export const SCORE = {
   corn: 10,
   feather: 25,
   escapeBonus: 500,
   lifeBonus: 100,
+  nearMiss: 5,
+  // Combo: each corn/feather in a row without a hit adds 25% more,
+  // up to double. A hit resets it.
+  comboStep: 0.25,
+  comboMax: 2,
 };
 
 export const STAGES = [
