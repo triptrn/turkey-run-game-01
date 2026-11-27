@@ -1,0 +1,159 @@
+// Gobble Dash — Turkey Run: procedural WebAudio sounds.
+// No audio files at all: every sound is synthesized with oscillators
+// and filtered noise, so the game stays silent on disk and loud in play.
+// The context is created on the first user gesture (browsers require it).
+export function createAudio() {
+  let context = null;
+  let master = null;
+  let muted = false;
+  let hissNodes = null;
+
+  function ensure() {
+    if (context) {
+      if (context.state === 'suspended') context.resume();
+      return true;
+    }
+    try {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return false;
+      context = new Ctor();
+      master = context.createGain();
+      master.gain.value = 0.5;
+      master.connect(context.destination);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!ensure() || muted) return;
+    const t0 = context.currentTime + (delay || 0);
+    const osc = context.createOscillator();
+    const gain = context.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.2, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+
+  function noiseBurst(dur, vol, filterFreq, delay) {
+    if (!ensure() || muted) return;
+    const t0 = context.currentTime + (delay || 0);
+    const length = Math.max(1, Math.floor(context.sampleRate * dur));
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = filterFreq || 1200;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(vol || 0.15, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    source.start(t0);
+  }
+
+  return {
+    unlock() {
+      ensure();
+    },
+    toggleMute() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.5;
+      return muted;
+    },
+    isMuted() {
+      return muted;
+    },
+    // The turkey's signature: three quick descending gobbles.
+    gobble() {
+      tone(520, 0.09, 'sawtooth', 0.12, 300, 0);
+      tone(460, 0.09, 'sawtooth', 0.12, 260, 0.1);
+      tone(600, 0.12, 'sawtooth', 0.1, 320, 0.2);
+    },
+    step() {
+      noiseBurst(0.05, 0.05, 700);
+    },
+    jump() {
+      tone(280, 0.16, 'sine', 0.14, 620);
+    },
+    dash() {
+      noiseBurst(0.18, 0.12, 2400);
+    },
+    collect() {
+      tone(880, 0.09, 'triangle', 0.16, 1320);
+      tone(1320, 0.12, 'triangle', 0.12, 1760, 0.07);
+    },
+    feather() {
+      tone(660, 0.1, 'triangle', 0.16, 990);
+      tone(990, 0.1, 'triangle', 0.14, 1320, 0.08);
+      tone(1320, 0.16, 'triangle', 0.12, 1980, 0.16);
+    },
+    // Two-tone alarm when the farmer spots the turkey.
+    alarm() {
+      tone(740, 0.16, 'square', 0.1, 740, 0);
+      tone(560, 0.16, 'square', 0.1, 560, 0.18);
+      tone(740, 0.16, 'square', 0.1, 740, 0.36);
+    },
+    hurt() {
+      tone(220, 0.25, 'sawtooth', 0.2, 90);
+      noiseBurst(0.15, 0.18, 500);
+    },
+    knife() {
+      tone(1400, 0.08, 'sine', 0.08, 900);
+      noiseBurst(0.06, 0.06, 4000);
+    },
+    // Looping oven hiss while the kitchen flames are up.
+    hissStart() {
+      if (!ensure() || muted || hissNodes) return;
+      const length = context.sampleRate;
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 5200;
+      filter.Q.value = 0.6;
+      const gain = context.createGain();
+      gain.gain.value = 0.05;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+      source.start();
+      hissNodes = { source, gain };
+    },
+    hissStop() {
+      if (!hissNodes) return;
+      try {
+        hissNodes.gain.gain.setTargetAtTime(0, context.currentTime, 0.05);
+        hissNodes.source.stop(context.currentTime + 0.3);
+      } catch {
+        /* already stopped */
+      }
+      hissNodes = null;
+    },
+    // Escape jingle: a bright little arpeggio.
+    jingle() {
+      const notes = [523, 659, 784, 1047, 784, 1047, 1319];
+      notes.forEach((freq, i) => tone(freq, 0.22, 'triangle', 0.16, freq, i * 0.11));
+    },
+    caught() {
+      const notes = [392, 330, 262, 196];
+      notes.forEach((freq, i) => tone(freq, 0.3, 'sawtooth', 0.12, freq * 0.9, i * 0.16));
+    },
+  };
+}
