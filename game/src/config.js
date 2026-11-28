@@ -1,13 +1,13 @@
 // Gobble Dash — Turkey Run: tuning and stage table.
 // One place for every number the rest of the game reads: canvas size,
-// physics, speeds, scoring, and the five stages of the escape — a
-// 1,200-metre run from the farmyard to the dining-room door.
+// physics, speeds, scoring, and the six stages of the escape — a
+// 1,800-metre run from the farmyard to the back door and freedom.
 export const VIEW = { width: 1280, height: 720 };
 export const GROUND_Y = 612;
-export const LEVEL_LENGTH = 12000;
-export const ESCAPE_X = 11780;
+export const LEVEL_LENGTH = 18000;
+export const ESCAPE_X = 17780;
 export const STEP = 1 / 60;
-// One metre is ten pixels: the whole run is 1,200 m.
+// One metre is ten pixels: the whole run is 1,800 m.
 export const PX_PER_METRE = 10;
 
 export const TURKEY = {
@@ -55,14 +55,44 @@ export const DOG = {
   accel: 1400,
 };
 
+// A mousetrap snaps shut this long after the turkey steps close — the
+// telegraph that makes every trap dodgeable.
+export const TRAP_WARN = 0.5;
+
 // A falling knife hangs in the air, whistling, this long before it
 // drops — the telegraph that makes every knife dodgeable.
 export const KNIFE_WARN = 0.5;
+
+// The sprint meter: dashing drains it, running refills it, and every
+// corn cob tops it up. Empty means no dash until it recovers.
+export const SPRINT = {
+  max: 100,
+  dashCost: 20,
+  regenPerSecond: 30,
+  cornBonus: 8,
+};
+
+// Every stage's door stays shut until the turkey collects this many
+// corn cobs in that stage — the stage objective.
+export const OBJECTIVE_CORN = 5;
+
+// The farmer's alert meter: 0 calm, 100 chasing. It climbs while the
+// turkey is in sight and falls while it hides; the farmer only gives
+// chase once it is full, so a careful turkey can slip past him.
+export const ALERT = {
+  gainVisible: 70,
+  gainNear: 15,
+  decay: 14,
+  chaseAt: 100,
+};
 
 export const SCORE = {
   corn: 10,
   feather: 25,
   pie: 50,
+  goldFeather: 100,
+  pepper: 50,
+  magnet: 50,
   escapeBonus: 500,
   lifeBonus: 100,
   nearMiss: 5,
@@ -72,15 +102,24 @@ export const SCORE = {
   comboMax: 2,
 };
 
-// Five stages, each 2,400 px (240 m) long, each with its own look and
+// Power-up durations, in seconds.
+export const POWERUPS = {
+  goldInvuln: 3,
+  pepperSpeed: 6,
+  pepperMultiplier: 1.35,
+  magnetTime: 8,
+  magnetRange: 260,
+};
+
+// Six stages, each 3,000 px (300 m) long, each with its own look and
 // its own hazards. The garden brings the dog; the dining room brings
-// rolling pins, hot pans and gravy to slip on.
+// rolling pins, hot pans and gravy; the back door brings the final chase.
 export const STAGES = [
   {
     id: 'farmyard',
     name: 'FARMYARD',
     from: 0,
-    to: 2400,
+    to: 3000,
     skyTop: '#f7b733',
     skyBottom: '#fde8b0',
     ground: '#a4713a',
@@ -93,22 +132,22 @@ export const STAGES = [
   {
     id: 'barn',
     name: 'BARN',
-    from: 2400,
-    to: 4800,
+    from: 3000,
+    to: 6000,
     skyTop: '#8a4b2a',
     skyBottom: '#c97e46',
     ground: '#6e4526',
     grass: '#b98a3e',
     label: 'Stage 2 — Barn',
     hint: 'Knives drop from the loft! Hide behind the hay bales.',
-    knifeRate: 0.95,
+    knifeRate: 0.75,
     farmerBoost: 12,
   },
   {
     id: 'garden',
     name: 'GARDEN',
-    from: 4800,
-    to: 7200,
+    from: 6000,
+    to: 9000,
     skyTop: '#7fb069',
     skyBottom: '#dcefb3',
     ground: '#5d7a3a',
@@ -121,8 +160,8 @@ export const STAGES = [
   {
     id: 'kitchen',
     name: 'KITCHEN',
-    from: 7200,
-    to: 9600,
+    from: 9000,
+    to: 12000,
     skyTop: '#5c2e1e',
     skyBottom: '#a34d2d',
     ground: '#4a2c1c',
@@ -135,8 +174,8 @@ export const STAGES = [
   {
     id: 'dining',
     name: 'DINING ROOM',
-    from: 9600,
-    to: 12000,
+    from: 12000,
+    to: 15000,
     skyTop: '#3e2a4e',
     skyBottom: '#8a5a7a',
     ground: '#3a2430',
@@ -145,6 +184,20 @@ export const STAGES = [
     hint: 'Rolling pins roll and gravy slows you. The door is near!',
     knifeRate: 0.5,
     farmerBoost: 24,
+  },
+  {
+    id: 'backdoor',
+    name: 'BACK DOOR',
+    from: 15000,
+    to: 18000,
+    skyTop: '#0f1e3a',
+    skyBottom: '#2c4a7a',
+    ground: '#2a2a34',
+    grass: '#7ee081',
+    label: 'Stage 6 — Back Door',
+    hint: 'Freedom is one door away — and he knows it. RUN!',
+    knifeRate: 0.3,
+    farmerBoost: 25,
   },
 ];
 

@@ -112,6 +112,39 @@ export function createAudio() {
       tone(988, 0.1, 'triangle', 0.16, 988, 0.09);
       tone(1175, 0.16, 'triangle', 0.16, 1175, 0.18);
     },
+    // Golden feather: a bright rising shimmer — you are untouchable.
+    gold() {
+      tone(1047, 0.09, 'triangle', 0.14, 1047, 0);
+      tone(1319, 0.09, 'triangle', 0.14, 1319, 0.08);
+      tone(1568, 0.09, 'triangle', 0.14, 1568, 0.16);
+      tone(2093, 0.18, 'triangle', 0.12, 2093, 0.24);
+    },
+    // Pepper shoes: a fast spicy zip, low to high.
+    pepper() {
+      tone(300, 0.08, 'sawtooth', 0.12, 900, 0);
+      tone(600, 0.08, 'sawtooth', 0.12, 1400, 0.07);
+      noiseBurst(0.12, 0.1, 3000);
+    },
+    // Corn magnet: a warm hum that pulls the cobs in.
+    magnet() {
+      tone(440, 0.2, 'sine', 0.12, 660, 0);
+      tone(660, 0.2, 'sine', 0.1, 880, 0.15);
+    },
+    // Extra heart: a soft two-note bloom.
+    heart() {
+      tone(523, 0.12, 'triangle', 0.16, 523, 0);
+      tone(784, 0.2, 'triangle', 0.16, 784, 0.11);
+    },
+    // Mousetrap snap: a sharp metallic clack.
+    snap() {
+      tone(1800, 0.05, 'square', 0.18, 900, 0);
+      noiseBurst(0.08, 0.2, 2500);
+    },
+    // Scarecrow BOO: a low spooky wail.
+    boo() {
+      tone(180, 0.35, 'sawtooth', 0.12, 60, 0);
+      tone(240, 0.3, 'sawtooth', 0.09, 90, 0.1);
+    },
     // Slide-whistle telegraph before a knife drops or is thrown.
     warn() {
       tone(1250, 0.42, 'sine', 0.09, 480);

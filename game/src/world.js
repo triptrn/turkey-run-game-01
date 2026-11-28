@@ -1,9 +1,11 @@
 // Gobble Dash — Turkey Run: the world.
-// Builds the three-stage escape route (farmyard, barn, kitchen), runs the
-// turkey's physics, the farmer's hunt, the knives and the oven, and keeps
-// score, distance, lives and the win/lose state. Everything here is pure
-// game logic; render.js only draws what this file reports.
-import { DOG, ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, PX_PER_METRE, SCORE, STAGES, TURKEY, stageIndexAt } from './config.js';
+// Builds the six-stage escape route (farmyard, barn, garden, kitchen,
+// dining room, back door), runs the turkey's physics, the farmer's hunt
+// (with his alert meter), the dog, the knives, the oven, the traps and
+// the power-ups, and keeps score, distance, lives and the win/lose
+// state. Everything here is pure game logic; render.js only draws what
+// this file reports.
+import { ALERT, DOG, ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, OBJECTIVE_CORN, POWERUPS, PX_PER_METRE, SCORE, SPRINT, STAGES, TRAP_WARN, TURKEY, stageIndexAt } from './config.js';
 import { makeRandom, range } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -27,6 +29,14 @@ function buildLevel(rng) {
   const pans = [];
   const puddles = [];
   const pies = [];
+  const fences = [];
+  const traps = [];
+  const scarecrows = [];
+  const swingPans = [];
+  const goldFeathers = [];
+  const pepperShoes = [];
+  const magnets = [];
+  const hearts = [];
   // Corn trails the whole route; feathers sit higher and rarer.
   for (let x = 320; x < LEVEL_LENGTH - 300; x += 1) {
     const gap = range(rng, 150, 260);
@@ -35,39 +45,78 @@ function buildLevel(rng) {
     corn.push({ x, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
     if (rng() < 0.22) corn.push({ x: x + 46, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
   }
-  for (let i = 0; i < 14; i += 1) {
-    const x = 900 + i * 780 + range(rng, -120, 120);
+  for (let i = 0; i < 20; i += 1) {
+    const x = 900 + i * 830 + range(rng, -120, 120);
     feathers.push({ x, y: GROUND_Y - 150 - rng() * 60, taken: false, bob: rng() * 6.28 });
   }
   // Hide spots: hay bales outdoors, wooden crates indoors. One or two
   // per stage, always near where the farmer patrols.
-  const baleSpots = [700, 1500, 2050, 2900, 3600, 4300, 5200, 5900, 6500, 6900, 7800, 8500, 9300, 10100, 10900, 11400];
+  const baleSpots = [700, 1500, 2050, 2900, 3600, 4300, 5200, 5900, 6500, 6900, 7800, 8500, 9300, 10100, 10900, 11400, 12300, 12900, 13800, 14400, 15300, 15900, 16800, 17400];
   for (const spot of baleSpots) {
-    bales.push({ x: spot + range(rng, -50, 50), width: 96, height: 74, kind: spot < 7200 ? 'bale' : 'crate' });
+    bales.push({ x: spot + range(rng, -50, 50), width: 96, height: 74, kind: spot >= 9000 && spot < 15000 ? 'crate' : 'bale' });
   }
   // Knives stuck in the ground: jump them or lose a life.
-  const knifeSpots = [1150, 1850, 2750, 3350, 4050, 4650, 5450, 6150, 6650, 7450, 8150, 8950, 9750, 10450, 11200];
+  const knifeSpots = [1150, 1850, 2750, 3350, 4050, 4650, 5900, 6150, 6650, 7650, 8150, 8950, 9750, 10450, 11200, 12100, 12800, 13600, 14300, 15200, 16000, 16800, 17400];
   for (const spot of knifeSpots) {
     stuckKnives.push({ x: spot + range(rng, -40, 40), width: 22, height: 54 });
   }
   // Two ovens guard the kitchen stage.
-  ovens.push({ x: 7750, width: 150, cycle: 0, hot: false });
-  ovens.push({ x: 8650, width: 150, cycle: 1.4, hot: false });
+  ovens.push({ x: 9750, width: 150, cycle: 0, hot: false });
+  ovens.push({ x: 10650, width: 150, cycle: 1.4, hot: false });
   // Hot pans: smaller than ovens, same cycling heat, in the kitchen
   // and the dining room.
-  pans.push({ x: 7500, width: 90, cycle: 0.6, hot: false });
-  pans.push({ x: 8900, width: 90, cycle: 1.8, hot: false });
-  pans.push({ x: 10100, width: 90, cycle: 1.1, hot: false });
+  pans.push({ x: 9500, width: 90, cycle: 0.6, hot: false });
+  pans.push({ x: 10900, width: 90, cycle: 1.8, hot: false });
+  pans.push({ x: 12100, width: 90, cycle: 1.1, hot: false });
+  pans.push({ x: 14100, width: 90, cycle: 2.2, hot: false });
   // Gravy puddles: no damage, but wading through one slows the turkey.
-  puddles.push({ x: 8100, width: 150 });
-  puddles.push({ x: 10600, width: 170 });
-  puddles.push({ x: 11300, width: 150 });
+  puddles.push({ x: 10100, width: 150 });
+  puddles.push({ x: 12600, width: 170 });
+  puddles.push({ x: 13300, width: 150 });
   // Pumpkin-pie slices: rare, one per stage from the barn on, each
   // worth a shield that eats the next hit.
-  for (const spot of [2600, 6800, 9900, 11500]) {
+  for (const spot of [3300, 7800, 11500, 13900, 16200]) {
     pies.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
   }
-  return { corn, feathers, bales, stuckKnives, ovens, pans, puddles, pies };
+  // Hay fences: low wooden fences the turkey must jump, not run through.
+  // Narrow on purpose: a walk-speed jump just clears one. Spaced well
+  // clear of the stuck knives, so a jump over one never lands on the
+  // next hazard.
+  for (const spot of [1500, 5200, 8300, 15600, 17000]) {
+    fences.push({ x: spot + range(rng, -30, 30), width: 40, height: 46 });
+  }
+  // Mousetraps: they click open as the turkey nears and snap shut
+  // half a second later — step away while the jaws are open.
+  for (const spot of [9600, 10400, 12700, 14600, 15800]) {
+    traps.push({ x: spot + range(rng, -30, 30), state: 'armed', warn: 0 });
+  }
+  // Scarecrows: harmless-looking until the turkey gets close, then
+  // their arms flap and the turkey is startled half to a standstill.
+  for (const spot of [2200, 7300, 15600]) {
+    scarecrows.push({ x: spot, cooldown: 0, boo: 0 });
+  }
+  // Pans that swing from the barn and kitchen beams on long chains: a
+  // slow, visible pendulum that dips to the floor at the bottom of its
+  // swing — time the pass, do not walk into the swing. The swing is
+  // narrow on purpose, so it never blankets a neighbouring hazard.
+  for (const spot of [3800, 5600, 9900, 11300]) {
+    swingPans.push({ x: spot, pivotY: 120, len: 460, phase: rng() * 6.28, angle: 0, headX: spot, headY: 580 });
+  }
+  // The power-ups: golden feather (invincible), pepper shoes (super
+  // speed), corn magnet (corn flies to you) and extra hearts.
+  for (const spot of [4800, 10800, 15600]) {
+    goldFeathers.push({ x: spot, y: GROUND_Y - 160, taken: false, bob: rng() * 6.28 });
+  }
+  for (const spot of [6800, 13200]) {
+    pepperShoes.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  for (const spot of [8800, 14800]) {
+    magnets.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  for (const spot of [5800, 11800, 16800]) {
+    hearts.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  return { corn, feathers, bales, stuckKnives, ovens, pans, puddles, pies, fences, traps, scarecrows, swingPans, goldFeathers, pepperShoes, magnets, hearts };
 }
 
 export function createWorld(seed) {
@@ -94,6 +143,11 @@ export function createWorld(seed) {
     message: '',
     messageTime: 0,
     best: 0,
+    // The farmer's suspicion, 0 calm to 100 chasing.
+    alert: 0,
+    // Corn collected per stage: each stage's door opens at 5.
+    stageCorn: [0, 0, 0, 0, 0, 0],
+    finalChase: false,
   };
   world.reset = function reset() {
     world.rng = makeRandom(seed);
@@ -101,6 +155,8 @@ export function createWorld(seed) {
     world.knives = [];
     world.pins = [];
     world.pinTimer = 3;
+    world.barrels = [];
+    world.barrelTimer = 3;
     world.particles = [];
     world.shake = 0;
     world.combo = 0;
@@ -115,6 +171,9 @@ export function createWorld(seed) {
     world.caughtPlayed = false;
     world.message = '';
     world.messageTime = 0;
+    world.alert = 0;
+    world.stageCorn = [0, 0, 0, 0, 0, 0];
+    world.finalChase = false;
     // The garden dog: patrols its kennel until the turkey comes close.
     world.dog = {
       x: 6500,
@@ -153,6 +212,13 @@ export function createWorld(seed) {
         hidden: false,
         invuln: 0,
         shield: false,
+        // Power-up timers, in seconds: 0 means the power is off.
+        goldTime: 0,
+        pepperTime: 0,
+        magnetTime: 0,
+        startled: 0,
+        // The sprint meter: dashing drains it, running refills it.
+        sprint: SPRINT.max,
         stepTimer: 0,
         checkpoint: 130,
         // Squash-and-stretch: 1 is rest; jump stretches, landing squashes.
@@ -236,6 +302,13 @@ function sparkle(world, x, y) {
   }
 }
 
+function goldBurst(world, x, y) {
+  for (let i = 0; i < 12; i += 1) {
+    const a = world.rng() * Math.PI * 2;
+    spawnParticle(world, 'spark', x, y, Math.cos(a) * 90, Math.sin(a) * 90, 0.7, 4 + world.rng() * 4, '#ffd700');
+  }
+}
+
 function dustPuff(world, x, y, n) {
   for (let i = 0; i < (n || 5); i += 1) {
     spawnParticle(world, 'dust', x + (world.rng() - 0.5) * 36, y - 2, (world.rng() - 0.5) * 40, -14 - world.rng() * 22, 0.6 + world.rng() * 0.4, 4 + world.rng() * 5, 'rgba(214,186,150,0.55)');
@@ -266,6 +339,11 @@ function comboMultiplier(world) {
 
 function hurtTurkey(world, events) {
   const t = world.state.turkey;
+  // A golden feather makes the turkey untouchable: blades bounce off.
+  if (t.goldTime > 0) {
+    sparkle(world, t.x + t.width / 2, t.y + t.height / 2);
+    return events;
+  }
   // A pumpkin-pie shield eats the hit instead of a life.
   if (t.shield) {
     t.shield = false;
@@ -298,6 +376,15 @@ function hurtTurkey(world, events) {
 function catchTurkey(world, events) {
   const t = world.state.turkey;
   const f = world.state.farmer;
+  // A golden turkey cannot be grabbed: the farmer bounces off the glow.
+  if (t.goldTime > 0) {
+    f.x = t.x - 160 * f.facing;
+    f.mode = FARMER_SEARCH;
+    f.searchTimer = 2;
+    world.message = 'Too shiny to grab!';
+    world.messageTime = 1.4;
+    return events;
+  }
   // A pumpkin-pie shield eats the grab instead of a life.
   if (t.shield) {
     t.shield = false;
@@ -406,6 +493,10 @@ export function stepWorld(world, dt, input, audio) {
   if (f.spottedFlash > 0) f.spottedFlash -= dt;
   if (t.invuln > 0) t.invuln -= dt;
   if (t.dashCooldown > 0) t.dashCooldown -= dt;
+  if (t.goldTime > 0) t.goldTime -= dt;
+  if (t.pepperTime > 0) t.pepperTime -= dt;
+  if (t.magnetTime > 0) t.magnetTime -= dt;
+  if (t.startled > 0) t.startled -= dt;
 
   // --- Turkey movement: smooth accel/decel, never a snap ---------------
   const move = input.moveAxis();
@@ -426,6 +517,15 @@ export function stepWorld(world, dt, input, audio) {
       spawnParticle(world, 'dust', t.x + t.width / 2 + (world.rng() - 0.5) * 40, GROUND_Y - 4, (world.rng() - 0.5) * 30, -20 - world.rng() * 20, 0.5, 4, 'rgba(120,72,30,0.6)');
     }
   }
+  // Pepper shoes: super speed while the spice lasts.
+  if (t.pepperTime > 0) {
+    targetSpeed *= POWERUPS.pepperMultiplier;
+    if (world.rng() < 0.3) {
+      spawnParticle(world, 'line', t.x + t.width / 2 - t.facing * 30, t.y + 14 + world.rng() * 30, -t.facing * 320, 0, 0.2, 2, 'rgba(255,80,60,0.7)');
+    }
+  }
+  // A startled turkey stumbles at half speed until it shakes it off.
+  if (t.startled > 0) targetSpeed *= 0.5;
   if (t.dashTime > 0) {
     t.dashTime -= dt;
     targetSpeed = TURKEY.dashSpeed;
@@ -440,6 +540,10 @@ export function stepWorld(world, dt, input, audio) {
   else if (t.vx > targetVx) t.vx = Math.max(targetVx, t.vx - rate * dt);
   if (move !== 0) t.facing = move;
   t.x += t.vx * dt;
+  // The sprint meter refills while the turkey runs on the ground.
+  if (t.onGround && move !== 0 && t.dashTime <= 0) {
+    t.sprint = Math.min(SPRINT.max, t.sprint + SPRINT.regenPerSecond * dt);
+  }
   t.x = Math.max(20, Math.min(LEVEL_LENGTH - 60, t.x));
   // Forward lean grows with speed, eased so the body never snaps.
   const leanTarget = Math.max(-0.14, Math.min(0.14, t.vx * 0.00045));
@@ -460,16 +564,18 @@ export function stepWorld(world, dt, input, audio) {
       t.squashX = 0.86;
       if (audio) audio.jump();
       if (audio) audio.flap();
-    } else if (t.dashCooldown <= 0 && t.dashTime <= 0) {
+    } else if (t.dashCooldown <= 0 && t.dashTime <= 0 && t.sprint >= SPRINT.dashCost) {
       // Air dash: Space in mid-air gives a burst of speed.
       t.dashTime = TURKEY.dashTime;
       t.dashCooldown = TURKEY.dashCooldown;
+      t.sprint -= SPRINT.dashCost;
       if (audio) audio.dash();
     }
   }
-  if (input.dashPressed() && t.dashCooldown <= 0 && t.dashTime <= 0) {
+  if (input.dashPressed() && t.dashCooldown <= 0 && t.dashTime <= 0 && t.sprint >= SPRINT.dashCost) {
     t.dashTime = TURKEY.dashTime;
     t.dashCooldown = TURKEY.dashCooldown;
+    t.sprint -= SPRINT.dashCost;
     if (audio) audio.dash();
   }
   t.vy += TURKEY.gravity * dt;
@@ -495,6 +601,19 @@ export function stepWorld(world, dt, input, audio) {
     }
   }
 
+  // --- Stage gates: each door opens after 5 corn in that stage --------
+  // The gate stands at the end of the stage; a turkey short on corn is
+  // stopped gently and told how many more cobs the door wants.
+  const gateX = STAGES[s.stage].to - 60;
+  if (s.stage < STAGES.length - 1 && t.x + t.width > gateX && world.stageCorn[s.stage] < OBJECTIVE_CORN && t.x < gateX + 40) {
+    t.x = gateX - t.width;
+    t.vx = Math.min(t.vx, 0);
+    if (world.messageTime <= 0) {
+      world.message = `The door wants ${OBJECTIVE_CORN} corn! (${world.stageCorn[s.stage]}/${OBJECTIVE_CORN})`;
+      world.messageTime = 1.8;
+    }
+  }
+
   // Stage + checkpoint + distance.
   s.stage = stageIndexAt(t.x);
   s.distance = Math.max(s.distance, Math.floor(t.x / PX_PER_METRE));
@@ -503,7 +622,7 @@ export function stepWorld(world, dt, input, audio) {
   // A short intro banner slides in whenever a new stage begins.
   if (world.prevStage !== s.stage) {
     world.prevStage = s.stage;
-    world.stageBanner = { label: STAGES[s.stage].label, hint: STAGES[s.stage].hint, time: 2.4 };
+    world.stageBanner = { label: STAGES[s.stage].label, hint: STAGES[s.stage].hint, obj: `Collect ${OBJECTIVE_CORN} corn to open the door`, time: 2.4 };
   }
   if (world.stageBanner) {
     world.stageBanner.time -= dt;
@@ -518,7 +637,7 @@ export function stepWorld(world, dt, input, audio) {
   updateParticles(world, dt);
   // Ambient life: drifting autumn leaves outdoors, floating dust motes
   // in the barn, kitchen and dining room, so the air itself feels alive.
-  if (s.stage === 0 || s.stage === 2) {
+  if (s.stage === 0 || s.stage === 2 || s.stage === 5) {
     world.leafTimer -= dt;
     if (world.leafTimer <= 0) {
       world.leafTimer = 0.45 + world.rng() * 0.4;
@@ -532,12 +651,41 @@ export function stepWorld(world, dt, input, audio) {
     }
   }
 
+  // --- The final chase: at the back door he teleports in behind you ----
+  if (!world.finalChase && t.x >= STAGES[5].from) {
+    world.finalChase = true;
+    world.alert = ALERT.chaseAt;
+    f.x = Math.max(20, t.x - 320);
+    f.y = GROUND_Y - f.height;
+    f.mode = FARMER_CHASE;
+    f.loseTimer = 0;
+    f.windup = 0;
+    world.throwTimer = 1.5;
+    world.message = 'RUN! He is right behind you!';
+    world.messageTime = 2.2;
+    world.shake = 10;
+    events |= EVENT_SPOTTED;
+    if (audio) audio.alarm();
+  }
+
   // --- Collectibles: combo scoring -------------------------------------
   for (const cob of world.level.corn) {
+    // A corn magnet pulls nearby cobs toward the turkey.
+    if (t.magnetTime > 0 && !cob.taken) {
+      const dx = t.x + t.width / 2 - cob.x;
+      const dy = t.y + t.height / 2 - cob.y;
+      const d = Math.hypot(dx, dy);
+      if (d < POWERUPS.magnetRange && d > 4) {
+        cob.x += (dx / d) * 420 * dt;
+        cob.y += (dy / d) * 420 * dt;
+      }
+    }
     if (!cob.taken && Math.abs(t.x + t.width / 2 - cob.x) < 44 && Math.abs(t.y + t.height / 2 - cob.y) < 56) {
       cob.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
+      world.stageCorn[s.stage] += 1;
+      t.sprint = Math.min(SPRINT.max, t.sprint + SPRINT.cornBonus);
       s.score += Math.round(SCORE.corn * comboMultiplier(world));
       sparkle(world, cob.x, cob.y);
       events |= EVENT_COLLECT;
@@ -574,6 +722,83 @@ export function stepWorld(world, dt, input, audio) {
       if (audio) audio.pie();
     }
   }
+  // Golden feather: three seconds of pure invincibility, glowing gold.
+  for (const gf of world.level.goldFeathers) {
+    if (!gf.taken && Math.abs(t.x + t.width / 2 - gf.x) < 46 && Math.abs(t.y + t.height / 2 - gf.y) < 58) {
+      gf.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.goldFeather * comboMultiplier(world));
+      t.goldTime = POWERUPS.goldInvuln;
+      t.invuln = Math.max(t.invuln, POWERUPS.goldInvuln);
+      world.message = 'Golden feather! INVINCIBLE!';
+      world.messageTime = 1.8;
+      goldBurst(world, gf.x, gf.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.gold();
+    }
+  }
+  // Pepper shoes: super speed for six seconds — run like the wind.
+  for (const ps of world.level.pepperShoes) {
+    if (!ps.taken && Math.abs(t.x + t.width / 2 - ps.x) < 46 && Math.abs(t.y + t.height / 2 - ps.y) < 58) {
+      ps.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.pepper * comboMultiplier(world));
+      t.pepperTime = POWERUPS.pepperSpeed;
+      world.message = 'Pepper shoes! SUPER SPEED!';
+      world.messageTime = 1.8;
+      sparkle(world, ps.x, ps.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.pepper();
+    }
+  }
+  // Corn magnet: every cob nearby flies to the turkey for eight seconds.
+  for (const mg of world.level.magnets) {
+    if (!mg.taken && Math.abs(t.x + t.width / 2 - mg.x) < 46 && Math.abs(t.y + t.height / 2 - mg.y) < 58) {
+      mg.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.magnet * comboMultiplier(world));
+      t.magnetTime = POWERUPS.magnetTime;
+      world.message = 'Corn magnet! Cobs fly to you!';
+      world.messageTime = 1.8;
+      sparkle(world, mg.x, mg.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.magnet();
+    }
+  }
+  // Extra heart: a life back, up to the full three.
+  for (const heart of world.level.hearts) {
+    if (!heart.taken && Math.abs(t.x + t.width / 2 - heart.x) < 46 && Math.abs(t.y + t.height / 2 - heart.y) < 58) {
+      heart.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      if (s.lives < 3) {
+        s.lives += 1;
+        world.message = 'Extra heart! +1 life!';
+      } else {
+        s.score += 100;
+        world.message = 'Extra heart! +100';
+      }
+      world.messageTime = 1.8;
+      sparkle(world, heart.x, heart.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.heart();
+    }
+  }
+
+  // --- Hay fences: jump them -------------------------------------------
+  for (const fence of world.level.fences) {
+    const tcx = t.x + t.width / 2;
+    if (t.invuln <= 0 && tcx > fence.x - 4 && tcx < fence.x + fence.width + 4 &&
+        t.y + t.height > GROUND_Y - 6) {
+      events = hurtTurkey(world, events);
+      t.x -= 60 * t.facing;
+      if (audio) audio.hurt();
+      break;
+    }
+  }
 
   // --- Stuck knives: jump them -----------------------------------------
   // Forgiving by design: the blade is thin, so only the turkey's
@@ -588,6 +813,56 @@ export function stepWorld(world, dt, input, audio) {
       t.x -= 60 * t.facing;
       if (audio) audio.hurt();
       break;
+    }
+  }
+
+  // --- Mousetraps: they click open, then snap half a second later ------
+  for (const trap of world.level.traps) {
+    const tcx = t.x + t.width / 2;
+    if (trap.state === 'armed' && t.onGround && Math.abs(tcx - trap.x) < 70) {
+      trap.state = 'warn';
+      trap.warn = TRAP_WARN;
+      if (audio) audio.warn();
+    } else if (trap.state === 'warn') {
+      trap.warn -= dt;
+      if (trap.warn <= 0) {
+        trap.state = 'snapped';
+        if (t.invuln <= 0 && t.onGround && Math.abs(tcx - trap.x) < 55) {
+          events = hurtTurkey(world, events);
+          if (audio) audio.snap();
+        } else if (audio) {
+          audio.snap();
+        }
+      }
+    }
+  }
+
+  // --- Scarecrows: a flapping BOO that startles the turkey -------------
+  for (const sc of world.level.scarecrows) {
+    if (sc.cooldown > 0) sc.cooldown -= dt;
+    if (sc.boo > 0) sc.boo -= dt;
+    const tcx = t.x + t.width / 2;
+    if (sc.cooldown <= 0 && t.onGround && Math.abs(tcx - sc.x) < 90) {
+      sc.cooldown = 6;
+      sc.boo = 1.2;
+      t.startled = 1.2;
+      world.alert = Math.min(100, world.alert + 25);
+      world.message = 'The scarecrow startles you!';
+      world.messageTime = 1.6;
+      if (audio) audio.boo();
+    }
+  }
+
+  // --- Swinging pans: a slow pendulum from the beams -------------------
+  for (const sp of world.level.swingPans) {
+    sp.angle = Math.sin(world.time * 1.4 + sp.phase) * 0.45;
+    sp.headX = sp.x + Math.sin(sp.angle) * sp.len;
+    sp.headY = sp.pivotY + Math.cos(sp.angle) * sp.len;
+    const tcx = t.x + t.width / 2;
+    const tcy = t.y + t.height / 2;
+    if (t.invuln <= 0 && Math.abs(sp.headX - tcx) < 34 && Math.abs(sp.headY - tcy) < 44) {
+      events = hurtTurkey(world, events);
+      if (audio) audio.hurt();
     }
   }
 
@@ -649,6 +924,32 @@ export function stepWorld(world, dt, input, audio) {
       events = hurtTurkey(world, events);
       if (audio) audio.hurt();
       world.pins.splice(i, 1);
+    }
+  }
+
+  // --- Rolling barrels: they roll in from ahead in the barn and garden -
+  if (s.stage === 1 || s.stage === 2) {
+    world.barrelTimer -= dt;
+    if (world.barrelTimer <= 0) {
+      world.barrelTimer = 3.5 + world.rng() * 1.5;
+      world.barrels.push({ x: t.x + 950, vx: -170, rot: 0 });
+      dustPuff(world, t.x + 900, GROUND_Y, 6);
+      if (audio) audio.warn();
+    }
+  }
+  for (let i = world.barrels.length - 1; i >= 0; i -= 1) {
+    const barrel = world.barrels[i];
+    barrel.x += barrel.vx * dt;
+    barrel.rot += barrel.vx * dt * 0.02;
+    if (barrel.x < t.x - 800 || barrel.x > LEVEL_LENGTH) {
+      world.barrels.splice(i, 1);
+      continue;
+    }
+    const tcx = t.x + t.width / 2;
+    if (t.invuln <= 0 && Math.abs(barrel.x - tcx) < 46 && t.y + t.height > GROUND_Y - 34) {
+      events = hurtTurkey(world, events);
+      if (audio) audio.hurt();
+      world.barrels.splice(i, 1);
     }
   }
 
@@ -733,13 +1034,21 @@ export function stepWorld(world, dt, input, audio) {
     }
   }
 
-  // --- Farmer AI --------------------------------------------------------
+  // --- Farmer AI + the alert meter --------------------------------------
+  // Suspicion climbs while the turkey is in sight and falls while it
+  // hides; the farmer only gives chase once the meter is full, so a
+  // careful turkey can slip past him unseen.
   const sees = farmerSeesTurkey(world);
+  if (sees) {
+    world.alert = Math.min(ALERT.chaseAt, world.alert + ALERT.gainVisible * dt);
+  } else {
+    world.alert = Math.max(0, world.alert - ALERT.decay * dt);
+  }
   const boost = STAGES[s.stage].farmerBoost;
   if (sees) {
     f.lastSeenX = t.x;
     f.loseTimer = 0;
-    if (f.mode !== FARMER_CHASE) {
+    if (world.alert >= ALERT.chaseAt && f.mode !== FARMER_CHASE) {
       f.mode = FARMER_CHASE;
       f.spottedFlash = 1.2;
       // The red SPOTTED banner in the HUD carries the warning.
