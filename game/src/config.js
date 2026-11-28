@@ -93,6 +93,11 @@ export const SCORE = {
   goldFeather: 100,
   pepper: 50,
   magnet: 50,
+  // Golden corn: the GOLD RUSH pickup, worth more and doubling
+  // every point that follows while the rush lasts.
+  goldCorn: 50,
+  // Pocket watch: time itself slows down for a few seconds.
+  watch: 50,
   escapeBonus: 500,
   lifeBonus: 100,
   nearMiss: 5,
@@ -109,6 +114,29 @@ export const POWERUPS = {
   pepperMultiplier: 1.35,
   magnetTime: 8,
   magnetRange: 260,
+  // GOLD RUSH: every point doubles while the rush lasts.
+  goldRushTime: 6,
+  // Pocket watch: the world crawls at 45% speed for this long.
+  slowmoTime: 3,
+};
+
+// Falling pots: they hang in the air, whistling, this long before
+// they drop — the telegraph that makes every pot dodgeable.
+export const POT = {
+  warn: 0.5,
+  fallSpeed: 520,
+  stayTime: 1.2,
+  spawnEvery: 2.8,
+};
+
+// The boss sprint: at the back door the farmer stops chasing and
+// starts HUNTING — a telegraphed wind-up, then a sprint burst
+// faster than a walking turkey, slower than a dash.
+export const BOSS = {
+  every: 3.5,
+  windup: 0.4,
+  sprintTime: 1.1,
+  sprintSpeed: 250,
 };
 
 // Six stages, each 3,000 px (300 m) long, each with its own look and

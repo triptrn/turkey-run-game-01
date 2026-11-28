@@ -187,6 +187,10 @@ function frame(now) {
   // the fixed step stays stable at 60Hz.
   const elapsed = Math.min(0.05, (now - lastTime) / 1000 || 0);
   lastTime = now;
+  // Slow motion runs on real time: a pocket watch or a close call
+  // bends the world for a few real seconds, then it snaps back.
+  if (world.slowmo > 0) world.slowmo = Math.max(0, world.slowmo - elapsed);
+  const scaled = world.slowmo > 0 ? elapsed * world.slowmoFactor : elapsed;
   fpsFrames += 1;
   fpsWindow += elapsed;
   if (fpsWindow >= 1) {
@@ -196,7 +200,7 @@ function frame(now) {
     fpsWindow = 0;
   }
   handleKeys();
-  accumulator += elapsed;
+  accumulator += scaled;
   while (accumulator >= STEP) {
     update(STEP);
     accumulator -= STEP;

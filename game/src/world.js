@@ -5,7 +5,7 @@
 // the power-ups, and keeps score, distance, lives and the win/lose
 // state. Everything here is pure game logic; render.js only draws what
 // this file reports.
-import { ALERT, DOG, ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, OBJECTIVE_CORN, POWERUPS, PX_PER_METRE, SCORE, SPRINT, STAGES, TRAP_WARN, TURKEY, stageIndexAt } from './config.js';
+import { ALERT, BOSS, DOG, ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, OBJECTIVE_CORN, POT, POWERUPS, PX_PER_METRE, SCORE, SPRINT, STAGES, TRAP_WARN, TURKEY, stageIndexAt } from './config.js';
 import { makeRandom, range } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -116,7 +116,19 @@ function buildLevel(rng) {
   for (const spot of [5800, 11800, 16800]) {
     hearts.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
   }
-  return { corn, feathers, bales, stuckKnives, ovens, pans, puddles, pies, fences, traps, scarecrows, swingPans, goldFeathers, pepperShoes, magnets, hearts };
+  // Golden corn: rare glowing cobs that start a GOLD RUSH — every
+  // point doubles for six seconds. One per outdoor stage, one indoors.
+  const goldCorn = [];
+  for (const spot of [2400, 7200, 11700, 16500]) {
+    goldCorn.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  // Pocket watches: two of them, hidden off the main line. Grab one
+  // and the whole world crawls at 45% speed for three seconds.
+  const watches = [];
+  for (const spot of [5500, 14200]) {
+    watches.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  return { corn, feathers, bales, stuckKnives, ovens, pans, puddles, pies, fences, traps, scarecrows, swingPans, goldFeathers, pepperShoes, magnets, hearts, goldCorn, watches };
 }
 
 export function createWorld(seed) {
@@ -133,6 +145,21 @@ export function createWorld(seed) {
     shake: 0,
     combo: 0,
     comboTimer: 0,
+    // Floating score text: "+10", "CLOSE CALL!" and friends, rising
+    // off the turkey and fading. Capped so the frame stays cheap.
+    floaters: [],
+    // Slow motion: seconds left (real time) and the speed factor.
+    // A pocket watch sets a long gentle slow-mo; a close call sets
+    // a short, sharp one. main.js applies the factor to the loop.
+    slowmo: 0,
+    slowmoFactor: 0.45,
+    // Falling pots in the kitchen: live pots and their spawn clock.
+    pots: [],
+    potTimer: 2,
+    steamTimer: 0.3,
+    fireflyTimer: 0.2,
+    butterflyTimer: 0.5,
+    bossWarned: false,
     stageBanner: null,
     prevStage: -1,
     leafTimer: 0.5,
@@ -161,6 +188,15 @@ export function createWorld(seed) {
     world.shake = 0;
     world.combo = 0;
     world.comboTimer = 0;
+    world.floaters = [];
+    world.slowmo = 0;
+    world.slowmoFactor = 0.45;
+    world.pots = [];
+    world.potTimer = 2;
+    world.steamTimer = 0.3;
+    world.fireflyTimer = 0.2;
+    world.butterflyTimer = 0.5;
+    world.bossWarned = false;
     world.prevStage = -1;
     world.stageBanner = null;
     world.leafTimer = 0.5;
@@ -216,6 +252,11 @@ export function createWorld(seed) {
         goldTime: 0,
         pepperTime: 0,
         magnetTime: 0,
+        // GOLD RUSH: every point doubles while this runs.
+        goldRushTime: 0,
+        // Blinking: the turkey shuts its eye for a blink now and then.
+        blinkT: 2,
+        blink: 0,
         startled: 0,
         // The sprint meter: dashing drains it, running refills it.
         sprint: SPRINT.max,
@@ -245,6 +286,11 @@ export function createWorld(seed) {
         spottedFlash: 0,
         windup: 0,
         stepTimer: 0,
+        // Boss sprint (back door only): a countdown to the next
+        // sprint, then a telegraphed wind-up, then the sprint itself.
+        bossTimer: BOSS.every,
+        bossWindup: 0,
+        bossSprint: 0,
       },
     };
     world.farmer = world.state.farmer;
@@ -315,6 +361,13 @@ function dustPuff(world, x, y, n) {
   }
 }
 
+// A dash kicks a little puff of golden feathers off the turkey's tail.
+function dashPuff(world, t) {
+  for (let i = 0; i < 4; i += 1) {
+    spawnParticle(world, 'feather', t.x + t.width / 2 - t.facing * 20, t.y + t.height - 12, -t.facing * (40 + world.rng() * 80), -40 - world.rng() * 60, 0.7, 4 + world.rng() * 3, ['#f1c40f', '#e67e22', '#c0392b'][i % 3]);
+  }
+}
+
 function updateParticles(world, dt) {
   for (let i = world.particles.length - 1; i >= 0; i -= 1) {
     const p = world.particles[i];
@@ -327,6 +380,11 @@ function updateParticles(world, dt) {
     if (p.kind === 'feather') p.vy += 420 * dt;
     if (p.kind === 'leaf') { p.vy += 26 * dt; p.vx += Math.sin(world.time * 3 + p.rot) * 14 * dt; }
     if (p.kind === 'dust') p.vy -= 6 * dt;
+    // Steam rises and swells; fireflies wander and pulse; butterflies
+    // flap along in a lazy sine, wings beating with the clock.
+    if (p.kind === 'steam') { p.vy -= 30 * dt; p.vx += Math.sin(world.time * 2 + p.rot) * 8 * dt; p.size += 14 * dt; }
+    if (p.kind === 'firefly') { p.vx = Math.sin(world.time * 1.7 + p.rot * 3) * 26; p.vy = Math.cos(world.time * 1.3 + p.rot * 2) * 16; }
+    if (p.kind === 'butterfly') { p.vx = 34 + Math.sin(world.time * 2 + p.rot) * 20; p.vy = Math.sin(world.time * 3 + p.rot) * 18; }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.rot += p.spin * dt;
@@ -335,6 +393,27 @@ function updateParticles(world, dt) {
 
 function comboMultiplier(world) {
   return 1 + Math.min(Math.max(world.combo - 1, 0), 8) * SCORE.comboStep;
+}
+
+// The real multiplier: the combo chain, doubled during a GOLD RUSH.
+function scoreMult(world) {
+  const mult = comboMultiplier(world);
+  return world.state.turkey.goldRushTime > 0 ? mult * 2 : mult;
+}
+
+// Floating score text: rises off a spot and fades in about a second.
+function spawnFloater(world, x, y, label, color) {
+  if (world.floaters.length >= 24) world.floaters.shift();
+  world.floaters.push({ x, y, label, color: color || '#ffd166', life: 1.1, maxLife: 1.1 });
+}
+
+function updateFloaters(world, dt) {
+  for (let i = world.floaters.length - 1; i >= 0; i -= 1) {
+    const fl = world.floaters[i];
+    fl.life -= dt;
+    fl.y -= 42 * dt;
+    if (fl.life <= 0) world.floaters.splice(i, 1);
+  }
 }
 
 function hurtTurkey(world, events) {
@@ -496,7 +575,15 @@ export function stepWorld(world, dt, input, audio) {
   if (t.goldTime > 0) t.goldTime -= dt;
   if (t.pepperTime > 0) t.pepperTime -= dt;
   if (t.magnetTime > 0) t.magnetTime -= dt;
+  if (t.goldRushTime > 0) t.goldRushTime -= dt;
   if (t.startled > 0) t.startled -= dt;
+  // Blinking: the eye shuts for a blink every few seconds.
+  t.blinkT -= dt;
+  if (t.blinkT <= 0) {
+    t.blink = 0.12;
+    t.blinkT = 2 + world.rng() * 2.5;
+  }
+  if (t.blink > 0) t.blink -= dt;
 
   // --- Turkey movement: smooth accel/decel, never a snap ---------------
   const move = input.moveAxis();
@@ -570,6 +657,7 @@ export function stepWorld(world, dt, input, audio) {
       t.dashCooldown = TURKEY.dashCooldown;
       t.sprint -= SPRINT.dashCost;
       if (audio) audio.dash();
+      dashPuff(world, t);
     }
   }
   if (input.dashPressed() && t.dashCooldown <= 0 && t.dashTime <= 0 && t.sprint >= SPRINT.dashCost) {
@@ -577,6 +665,7 @@ export function stepWorld(world, dt, input, audio) {
     t.dashCooldown = TURKEY.dashCooldown;
     t.sprint -= SPRINT.dashCost;
     if (audio) audio.dash();
+    dashPuff(world, t);
   }
   t.vy += TURKEY.gravity * dt;
   t.y += t.vy * dt;
@@ -650,6 +739,38 @@ export function stepWorld(world, dt, input, audio) {
       spawnParticle(world, 'dust', t.x + range(world.rng, -80, 700), range(world.rng, 300, 560), -6 - world.rng() * 8, -4 - world.rng() * 6, 3.2, 2 + world.rng() * 2, 'rgba(255,228,170,0.35)');
     }
   }
+  // Kitchen steam: wisps curling off every hot oven and pan.
+  if (s.stage === 3) {
+    world.steamTimer -= dt;
+    if (world.steamTimer <= 0) {
+      world.steamTimer = 0.28 + world.rng() * 0.25;
+      const hot = [];
+      for (const oven of world.level.ovens) if (oven.hot) hot.push(oven.x + oven.width / 2);
+      for (const pan of world.level.pans) if (pan.hot) hot.push(pan.x + pan.width / 2);
+      if (hot.length) {
+        const sx = hot[Math.floor(world.rng() * hot.length)] + (world.rng() - 0.5) * 60;
+        spawnParticle(world, 'steam', sx, GROUND_Y - 130 - world.rng() * 40, (world.rng() - 0.5) * 12, -34 - world.rng() * 20, 1.6 + world.rng() * 0.6, 7 + world.rng() * 5, 'rgba(255,250,240,0.5)');
+      }
+    }
+  }
+  // Back-door fireflies: slow green-gold sparks over the night yard.
+  if (s.stage === 5) {
+    world.fireflyTimer -= dt;
+    if (world.fireflyTimer <= 0) {
+      world.fireflyTimer = 0.5 + world.rng() * 0.5;
+      spawnParticle(world, 'firefly', t.x + range(world.rng, -100, 900), range(world.rng, 340, 560), 0, 0, 5, 3 + world.rng() * 2, '#beff78');
+    }
+  }
+  // Garden butterflies: two of them, drifting over the flower beds.
+  if (s.stage === 2) {
+    world.butterflyTimer -= dt;
+    if (world.butterflyTimer <= 0) {
+      world.butterflyTimer = 2.2 + world.rng() * 1.5;
+      const wing = ['#f1c40f', '#e67e22', '#af7ac5'][Math.floor(world.rng() * 3)];
+      spawnParticle(world, 'butterfly', t.x + range(world.rng, 100, 800), range(world.rng, 300, 460), 0, 0, 9, 7, wing);
+    }
+  }
+  updateFloaters(world, dt);
 
   // --- The final chase: at the back door he teleports in behind you ----
   if (!world.finalChase && t.x >= STAGES[5].from) {
@@ -686,7 +807,8 @@ export function stepWorld(world, dt, input, audio) {
       world.comboTimer = 4;
       world.stageCorn[s.stage] += 1;
       t.sprint = Math.min(SPRINT.max, t.sprint + SPRINT.cornBonus);
-      s.score += Math.round(SCORE.corn * comboMultiplier(world));
+      s.score += Math.round(SCORE.corn * scoreMult(world));
+      spawnFloater(world, cob.x, cob.y - 24, `+${Math.round(SCORE.corn * scoreMult(world))}`, '#ffd166');
       sparkle(world, cob.x, cob.y);
       events |= EVENT_COLLECT;
       if (audio) audio.collect();
@@ -697,7 +819,8 @@ export function stepWorld(world, dt, input, audio) {
       feather.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
-      s.score += Math.round(SCORE.feather * comboMultiplier(world));
+      s.score += Math.round(SCORE.feather * scoreMult(world));
+      spawnFloater(world, feather.x, feather.y - 24, `+${Math.round(SCORE.feather * scoreMult(world))}`, '#f9e79f');
       sparkle(world, feather.x, feather.y);
       events |= EVENT_COLLECT;
       if (audio) audio.feather();
@@ -709,7 +832,8 @@ export function stepWorld(world, dt, input, audio) {
       pie.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
-      s.score += Math.round(SCORE.pie * comboMultiplier(world));
+      s.score += Math.round(SCORE.pie * scoreMult(world));
+      spawnFloater(world, pie.x, pie.y - 24, `+${Math.round(SCORE.pie * scoreMult(world))}`, '#ffd166');
       if (!t.shield) {
         t.shield = true;
         world.message = 'Pumpkin pie! Shield up!';
@@ -728,7 +852,8 @@ export function stepWorld(world, dt, input, audio) {
       gf.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
-      s.score += Math.round(SCORE.goldFeather * comboMultiplier(world));
+      s.score += Math.round(SCORE.goldFeather * scoreMult(world));
+      spawnFloater(world, gf.x, gf.y - 24, `+${Math.round(SCORE.goldFeather * scoreMult(world))}`, '#ffd700');
       t.goldTime = POWERUPS.goldInvuln;
       t.invuln = Math.max(t.invuln, POWERUPS.goldInvuln);
       world.message = 'Golden feather! INVINCIBLE!';
@@ -744,7 +869,8 @@ export function stepWorld(world, dt, input, audio) {
       ps.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
-      s.score += Math.round(SCORE.pepper * comboMultiplier(world));
+      s.score += Math.round(SCORE.pepper * scoreMult(world));
+      spawnFloater(world, ps.x, ps.y - 24, `+${Math.round(SCORE.pepper * scoreMult(world))}`, '#ff6b4a');
       t.pepperTime = POWERUPS.pepperSpeed;
       world.message = 'Pepper shoes! SUPER SPEED!';
       world.messageTime = 1.8;
@@ -759,7 +885,8 @@ export function stepWorld(world, dt, input, audio) {
       mg.taken = true;
       world.combo += 1;
       world.comboTimer = 4;
-      s.score += Math.round(SCORE.magnet * comboMultiplier(world));
+      s.score += Math.round(SCORE.magnet * scoreMult(world));
+      spawnFloater(world, mg.x, mg.y - 24, `+${Math.round(SCORE.magnet * scoreMult(world))}`, '#ff8a7a');
       t.magnetTime = POWERUPS.magnetTime;
       world.message = 'Corn magnet! Cobs fly to you!';
       world.messageTime = 1.8;
@@ -780,11 +907,45 @@ export function stepWorld(world, dt, input, audio) {
       } else {
         s.score += 100;
         world.message = 'Extra heart! +100';
+        spawnFloater(world, heart.x, heart.y - 24, '+100', '#e74c3c');
       }
       world.messageTime = 1.8;
       sparkle(world, heart.x, heart.y);
       events |= EVENT_COLLECT;
       if (audio) audio.heart();
+    }
+  }
+  // Golden corn: a GOLD RUSH — every point doubles for six seconds.
+  for (const gc of world.level.goldCorn) {
+    if (!gc.taken && Math.abs(t.x + t.width / 2 - gc.x) < 46 && Math.abs(t.y + t.height / 2 - gc.y) < 58) {
+      gc.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.goldCorn * scoreMult(world));
+      spawnFloater(world, gc.x, gc.y - 24, `+${Math.round(SCORE.goldCorn * scoreMult(world))}`, '#ffd700');
+      t.goldRushTime = POWERUPS.goldRushTime;
+      world.message = 'GOLD RUSH! Score x2 for 6s!';
+      world.messageTime = 1.8;
+      goldBurst(world, gc.x, gc.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.gold();
+    }
+  }
+  // Pocket watch: the whole world crawls at 45% speed for 3 seconds.
+  for (const watch of world.level.watches) {
+    if (!watch.taken && Math.abs(t.x + t.width / 2 - watch.x) < 46 && Math.abs(t.y + t.height / 2 - watch.y) < 58) {
+      watch.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.watch * scoreMult(world));
+      spawnFloater(world, watch.x, watch.y - 24, `+${Math.round(SCORE.watch * scoreMult(world))}`, '#7ee0ff');
+      world.slowmo = POWERUPS.slowmoTime;
+      world.slowmoFactor = 0.45;
+      world.message = 'Pocket watch! Time slows!';
+      world.messageTime = 1.8;
+      sparkle(world, watch.x, watch.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.slowmo();
     }
   }
 
@@ -895,6 +1056,57 @@ export function stepWorld(world, dt, input, audio) {
       if (t.invuln <= 0) {
         events = hurtTurkey(world, events);
         if (audio) audio.hurt();
+      }
+    }
+  }
+
+  // --- Falling pots: the kitchen ceiling drops cookware ----------------
+  // A pot hangs in the air, whistling, for half a second — the
+  // telegraph — then drops. On the floor it clatters and sits as a
+  // solid obstacle for a moment before it is cleared away.
+  if (s.stage === 3) {
+    world.potTimer -= dt;
+    if (world.potTimer <= 0) {
+      world.potTimer = POT.spawnEvery + world.rng() * 1.2;
+      let px = t.x + range(world.rng, -100, 380);
+      const tcx = t.x + t.width / 2;
+      if (Math.abs(px - tcx) < 70) px = tcx + (px >= tcx ? 130 : -130);
+      for (const stuck of world.level.stuckKnives) {
+        if (Math.abs(px - stuck.x) < 130) px = stuck.x + (px >= stuck.x ? 190 : -190);
+      }
+      px = Math.max(100, Math.min(LEVEL_LENGTH - 100, px));
+      world.pots.push({ x: px, y: 60, vy: 0, warn: POT.warn, landed: false, life: 0 });
+      if (audio) audio.warn();
+    }
+  }
+  for (let i = world.pots.length - 1; i >= 0; i -= 1) {
+    const pot = world.pots[i];
+    if (pot.warn > 0) {
+      pot.warn -= dt;
+      pot.y = 60 + Math.sin(world.time * 14) * 4;
+    } else if (!pot.landed) {
+      pot.y += POT.fallSpeed * dt;
+      if (pot.y >= GROUND_Y - 34) {
+        pot.y = GROUND_Y - 34;
+        pot.landed = true;
+        pot.life = POT.stayTime;
+        world.shake = Math.max(world.shake, 2);
+        dustPuff(world, pot.x, GROUND_Y, 5);
+        if (audio) audio.clatter();
+      }
+    } else {
+      pot.life -= dt;
+      if (pot.life <= 0) {
+        world.pots.splice(i, 1);
+        continue;
+      }
+      // A landed pot is a solid obstacle: walk into it and it hurts.
+      const tcx = t.x + t.width / 2;
+      if (t.invuln <= 0 && Math.abs(pot.x - tcx) < 44 && t.y + t.height > GROUND_Y - 40) {
+        events = hurtTurkey(world, events);
+        if (audio) audio.hurt();
+        goldBurst(world, pot.x, GROUND_Y - 20);
+        world.pots.splice(i, 1);
       }
     }
   }
@@ -1019,10 +1231,21 @@ export function stepWorld(world, dt, input, audio) {
       if (!k.awarded && k.minDist < 95) {
         k.awarded = true;
         s.score += SCORE.nearMiss;
-        world.message = 'Close! +5';
+        spawnFloater(world, k.x, GROUND_Y - 120, '+5', '#ffd166');
+        // A really close blade bends time: a sharp half-second of
+        // slow motion, a bigger shake and a shout — the close call.
+        if (k.minDist < 60) {
+          world.slowmo = 0.4;
+          world.slowmoFactor = 0.35;
+          world.message = 'CLOSE CALL! +5';
+          world.shake = Math.max(world.shake, 5);
+          if (audio) audio.slowmo();
+        } else {
+          world.message = 'Close! +5';
+          world.shake = Math.max(world.shake, 3);
+          if (audio) audio.nearMiss();
+        }
         world.messageTime = 1.2;
-        world.shake = Math.max(world.shake, 3);
-        if (audio) audio.nearMiss();
       }
       world.knives.splice(i, 1);
       continue;
@@ -1104,6 +1327,24 @@ export function stepWorld(world, dt, input, audio) {
         });
         if (audio) audio.knife();
       }
+    } else if (f.bossWindup > 0) {
+      // Boss wind-up: he plants his feet and glares red — 0.4s to
+      // dash away before the sprint comes.
+      f.bossWindup -= dt;
+      f.vx += (0 - f.vx) * Math.min(1, dt * 10);
+      f.spottedFlash = Math.max(f.spottedFlash, 0.1);
+      if (f.bossWindup <= 0) {
+        f.bossSprint = BOSS.sprintTime;
+        if (audio) audio.bossRoar();
+      }
+    } else if (f.bossSprint > 0) {
+      // Boss sprint: a 250 px/s lunge at the turkey — too fast to
+      // outwalk, slow enough to out-dash. No knives while he runs.
+      f.bossSprint -= dt;
+      const targetVx = dir * BOSS.sprintSpeed;
+      f.vx += Math.max(-FARMER.accel * 2 * dt, Math.min(FARMER.accel * 2 * dt, targetVx - f.vx));
+      dustPuff(world, f.x + f.width / 2, GROUND_Y, 2);
+      if (f.bossSprint <= 0) f.bossTimer = BOSS.every;
     } else {
       const targetVx = dir * (FARMER.chaseSpeed + boost);
       f.vx += Math.max(-FARMER.accel * dt, Math.min(FARMER.accel * dt, targetVx - f.vx));
@@ -1112,6 +1353,20 @@ export function stepWorld(world, dt, input, audio) {
         world.throwTimer = FARMER.throwEvery;
         f.windup = FARMER.windup;
         if (audio) audio.warn();
+      }
+      // Boss sprint countdown: only at the back door, only while the
+      // final chase is on.
+      if (world.finalChase && s.stage === 5) {
+        f.bossTimer -= dt;
+        if (f.bossTimer <= 0) {
+          f.bossWindup = BOSS.windup;
+          if (!world.bossWarned) {
+            world.bossWarned = true;
+            world.message = 'He is SPRINTING — dash away!';
+            world.messageTime = 1.8;
+          }
+          if (audio) audio.warn();
+        }
       }
     }
     f.x += f.vx * dt;

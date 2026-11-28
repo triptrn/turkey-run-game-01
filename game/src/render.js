@@ -55,6 +55,7 @@ export function drawTurkey(ctx, x, y, w, h, facing, t, opts) {
   const airborne = opts && opts.airborne;
   const bob = opts && opts.run ? Math.abs(Math.sin(t * 18)) * 3 : Math.sin(t * 2) * 1.5;
   const lean = (opts && opts.lean) || 0;
+  const blink = opts && opts.blink;
   const sx = (opts && opts.squashX) || 1;
   const sy = (opts && opts.squashY) || 1;
   ctx.save();
@@ -154,8 +155,18 @@ export function drawTurkey(ctx, x, y, w, h, facing, t, opts) {
   ellipse(ctx, 26, -56 - bob, 4, 7);
   ctx.fillStyle = '#a93226';
   ellipse(ctx, 24, -72 - bob, 2.5, 5);
-  ctx.fillStyle = '#000';
-  ellipse(ctx, 23, -69 - bob, 2, 2.5);
+  // A blinking eye: a shut lid line while the turkey blinks.
+  if (blink) {
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, -69 - bob);
+    ctx.lineTo(26, -69 - bob);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#000';
+    ellipse(ctx, 23, -69 - bob, 2, 2.5);
+  }
   // Little red comb of feathers on top.
   ctx.fillStyle = '#c0392b';
   ellipse(ctx, 16, -78 - bob, 5, 4);
@@ -402,11 +413,13 @@ function drawOven(ctx, x, y, w, hot, t) {
 }
 
 // Soft ground shadow: wide and dark on the ground, shrinking and
-// fading as its owner jumps into the air.
-function drawShadow(ctx, x, groundY, width, heightAbove) {
+// fading as its owner jumps into the air. A slant stretches it
+// sideways — the long dusk shadow of golden hour.
+function drawShadow(ctx, x, groundY, width, heightAbove, slant) {
   const k = Math.max(0.25, 1 - heightAbove / 320);
   ctx.fillStyle = `rgba(20,8,2,${0.28 * k})`;
-  ellipse(ctx, x, groundY + 6, width * k, 7 * k + 2);
+  const sx = x + (slant || 0) * k;
+  ellipse(ctx, sx, groundY + 6, width * k * (slant ? 1.35 : 1), 7 * k + 2);
 }
 
 // Cached sky gradient, one per stage: building a gradient every frame
@@ -1289,6 +1302,91 @@ function drawSwingPan(ctx, x, pivotY, headX, headY) {
   ellipse(ctx, headX, headY - 14, 4, 4);
 }
 
+// Golden corn: a glowing gold cob — the GOLD RUSH pickup.
+function drawGoldCorn(ctx, x, y, t, bob) {
+  const yy = y + Math.sin(t * 3 + bob) * 3;
+  const glow = 0.5 + Math.sin(t * 5) * 0.3;
+  const grad = ctx.createRadialGradient(x, yy, 4, x, yy, 46);
+  grad.addColorStop(0, `rgba(255,215,0,${glow})`);
+  grad.addColorStop(1, 'rgba(255,215,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x - 46, yy - 46, 92, 92);
+  ctx.save();
+  ctx.translate(x, yy);
+  ctx.rotate(-0.25);
+  ctx.fillStyle = '#ffd700';
+  ellipse(ctx, 0, 0, 10, 17);
+  ctx.strokeStyle = '#b8860b';
+  ctx.lineWidth = 1.5;
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(i * 5, -15);
+    ctx.lineTo(i * 5, 15);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#27ae60';
+  ctx.beginPath();
+  ctx.moveTo(-6, 13);
+  ctx.lineTo(0, 25);
+  ctx.lineTo(6, 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff3b0';
+  text(ctx, 'x2', 0, -24, 13, '#fff3b0', 'center');
+  ctx.restore();
+}
+
+// Pocket watch: a golden watch on a chain — time slows while it ticks.
+function drawWatch(ctx, x, y, t, bob) {
+  const yy = y + Math.sin(t * 3 + bob) * 3;
+  const glow = 0.45 + Math.sin(t * 4) * 0.25;
+  const grad = ctx.createRadialGradient(x, yy, 4, x, yy, 42);
+  grad.addColorStop(0, `rgba(126,224,255,${glow})`);
+  grad.addColorStop(1, 'rgba(126,224,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x - 42, yy - 42, 84, 84);
+  ctx.save();
+  ctx.translate(x, yy);
+  ctx.rotate(Math.sin(t * 2) * 0.1);
+  // The chain, looped above the case.
+  ctx.strokeStyle = '#c9a227';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, -22, 7, Math.PI, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#c9a227';
+  ellipse(ctx, 0, 0, 16, 16);
+  ctx.fillStyle = '#f9f5ee';
+  ellipse(ctx, 0, 0, 12, 12);
+  ctx.strokeStyle = '#2c1a12';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -8);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(7, 3);
+  ctx.stroke();
+  ctx.fillStyle = '#2c1a12';
+  ellipse(ctx, 0, 0, 2, 2);
+  ctx.restore();
+}
+
+// A falling pot: a dark iron pot with a lid, swinging slightly as it drops.
+function drawPot(ctx, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#2c2c34';
+  ellipse(ctx, 0, 0, 26, 18);
+  ctx.fillStyle = '#3d3d46';
+  ellipse(ctx, 0, -6, 22, 10);
+  ctx.fillStyle = '#c0392b';
+  ellipse(ctx, 0, -12, 4, 4);
+  ctx.fillStyle = '#1d1d22';
+  ctx.fillRect(-34, -4, 10, 6);
+  ctx.fillRect(24, -4, 10, 6);
+  ctx.restore();
+}
+
 function drawGoldenFeather(ctx, x, y, t, bob) {
   const yy = y + Math.sin(t * 3 + bob) * 3;
   const glow = 0.5 + Math.sin(t * 5) * 0.3;
@@ -1559,6 +1657,22 @@ export function drawHud(ctx, world, t) {
       ctx.beginPath();
       ctx.arc(iconX + 18, 97, 9, Math.PI, 0);
       ctx.stroke();
+    } else if (kind === 'rush') {
+      ctx.fillStyle = '#ffd700';
+      text(ctx, 'x2', iconX + 18, 97, 20, '#ffd700', 'center');
+    } else if (kind === 'watch') {
+      ctx.fillStyle = '#7ee0ff';
+      ctx.beginPath();
+      ctx.ellipse(iconX + 18, 95, 10, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2c1a12';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(iconX + 18, 95);
+      ctx.lineTo(iconX + 18, 88);
+      ctx.moveTo(iconX + 18, 95);
+      ctx.lineTo(iconX + 24, 97);
+      ctx.stroke();
     }
     text(ctx, `${Math.ceil(secs)}s`, iconX + 36, 99, 16, '#fff', 'left');
     iconX += 72;
@@ -1566,6 +1680,8 @@ export function drawHud(ctx, world, t) {
   if (tk.goldTime > 0) drawPowerIcon('gold', tk.goldTime);
   if (tk.pepperTime > 0) drawPowerIcon('pepper', tk.pepperTime);
   if (tk.magnetTime > 0) drawPowerIcon('magnet', tk.magnetTime);
+  if (tk.goldRushTime > 0) drawPowerIcon('rush', tk.goldRushTime);
+  if (world.slowmo > 0) drawPowerIcon('watch', world.slowmo);
   // Farmer alert meter: calm green, suspicious amber, chasing red.
   const alert = world.alert;
   const alertLabel = alert >= 100 ? 'SPOTTED!' : alert >= 50 ? 'SUSPICIOUS' : 'CALM';
@@ -1594,15 +1710,16 @@ export function drawHud(ctx, world, t) {
     ctx.fill();
     text(ctx, label, 30, 95, 19, '#ffd166', 'left');
   }
-  // Farmer alert.
+  // Farmer alert — hidden once the run is over, so the end screen
+  // stands clean.
   const f = state.farmer;
-  if (f.mode === 'chase' || f.spottedFlash > 0) {
+  if (!state.over && (f.mode === 'chase' || f.spottedFlash > 0)) {
     const blink = Math.floor(t * 6) % 2 === 0;
     ctx.fillStyle = blink ? '#c0392b' : '#e74c3c';
     roundRect(ctx, VIEW.width / 2 - 130, 76, 260, 44, 10);
     ctx.fill();
     text(ctx, 'SPOTTED! RUN!', VIEW.width / 2, 98, 26, '#fff', 'center');
-  } else if (f.mode === 'search') {
+  } else if (!state.over && f.mode === 'search') {
     ctx.fillStyle = 'rgba(40,16,4,0.72)';
     roundRect(ctx, VIEW.width / 2 - 170, 76, 340, 44, 10);
     ctx.fill();
@@ -1684,9 +1801,97 @@ function drawDoor(ctx, x, t) {
   text(ctx, 'FREEDOM', x + 50, GROUND_Y - 226, 20, '#fff', 'center');
 }
 
+// Floating score text: rising gold numbers where points were won.
+function drawFloaters(ctx, world) {
+  for (const fl of world.floaters) {
+    const a = Math.max(0, fl.life / fl.maxLife);
+    ctx.save();
+    ctx.globalAlpha = a;
+    outlineText(ctx, fl.label, fl.x, fl.y, 22, fl.color, 'center');
+    ctx.restore();
+  }
+}
+
+// Dynamic lighting, painted over the world in screen space: a
+// vignette per stage, sun rays at golden hour, moonlight at the back
+// door, and coloured edge glows while a rush, a slow-mo or a boss
+// sprint is running.
+function drawLighting(ctx, stage, t, world) {
+  // Vignette: darkened corners so the centre of the frame glows.
+  const vig = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, 260, VIEW.width / 2, VIEW.height / 2, 760);
+  const vigStrength = stage.id === 'backdoor' || stage.id === 'dining' ? 0.42 : 0.26;
+  vig.addColorStop(0, 'rgba(10,6,2,0)');
+  vig.addColorStop(1, `rgba(10,6,2,${vigStrength})`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  if (stage.id === 'farmyard') {
+    // Golden-hour sun rays from the top right.
+    ctx.save();
+    ctx.globalAlpha = 0.07 + Math.sin(t * 0.7) * 0.015;
+    ctx.fillStyle = '#ffe9a8';
+    for (let i = 0; i < 3; i += 1) {
+      const x0 = VIEW.width - 260 + i * 180;
+      ctx.beginPath();
+      ctx.moveTo(x0, -20);
+      ctx.lineTo(x0 + 130, -20);
+      ctx.lineTo(x0 - 160, VIEW.height);
+      ctx.lineTo(x0 - 290, VIEW.height);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (stage.id === 'barn') {
+    // Light shafts down from the loft windows.
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = '#ffe9a8';
+    for (let i = 0; i < 2; i += 1) {
+      const x0 = 240 + i * 560;
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.lineTo(x0 + 90, 0);
+      ctx.lineTo(x0 + 220, GROUND_Y);
+      ctx.lineTo(x0 + 130, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (stage.id === 'backdoor') {
+    // Cold moonlight pooling from the top right.
+    const moon = ctx.createRadialGradient(VIEW.width - 220, 110, 20, VIEW.width - 220, 110, 420);
+    moon.addColorStop(0, 'rgba(180,210,255,0.16)');
+    moon.addColorStop(1, 'rgba(180,210,255,0)');
+    ctx.fillStyle = moon;
+    ctx.fillRect(VIEW.width - 640, -60, 640, 520);
+  } else if (stage.id === 'dining') {
+    // Warm candlelight pooling under the chandelier.
+    const ch = ctx.createRadialGradient(VIEW.width / 2, 120, 10, VIEW.width / 2, 120, 380);
+    ch.addColorStop(0, 'rgba(255,205,110,0.14)');
+    ch.addColorStop(1, 'rgba(255,205,110,0)');
+    ctx.fillStyle = ch;
+    ctx.fillRect(VIEW.width / 2 - 380, -40, 760, 420);
+  }
+  // Edge glows for the big moments: gold for a GOLD RUSH, cool blue
+  // for slow motion, red while the boss is sprinting.
+  const tk = world.state.turkey;
+  const f = world.state.farmer;
+  const edge = (color, strength) => {
+    const g = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, 300, VIEW.width / 2, VIEW.height / 2, 780);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, color.replace('A', String(strength)));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  };
+  if (tk.goldRushTime > 0) edge('rgba(255,215,0,A)', 0.3 + Math.sin(t * 6) * 0.1);
+  if (world.slowmo > 0) edge('rgba(126,224,255,A)', 0.3);
+  if (f.bossSprint > 0) edge('rgba(231,76,60,A)', 0.4 + Math.sin(t * 12) * 0.12);
+}
+
 export function drawWorld(ctx, world, camX, t) {
   const s = world.state;
   const stage = stageAt(s.turkey.x);
+  // Golden hour stretches every shadow sideways in the farmyard.
+  const dusk = stage.id === 'farmyard' ? 18 : 0;
   drawBackground(ctx, stage, camX, t);
   ctx.save();
   ctx.translate(-camX, 0);
@@ -1769,6 +1974,13 @@ export function drawWorld(ctx, world, camX, t) {
   for (const heart of world.level.hearts) {
     if (!heart.taken) drawHeartPickup(ctx, heart.x, heart.y, t, heart.bob);
   }
+  // Golden corn and pocket watches: the two new pickups.
+  for (const gc of world.level.goldCorn) {
+    if (!gc.taken) drawGoldCorn(ctx, gc.x, gc.y, t, gc.bob);
+  }
+  for (const watch of world.level.watches) {
+    if (!watch.taken) drawWatch(ctx, watch.x, watch.y, t, watch.bob);
+  }
   // Rolling pins, rolling along the dining-room floor.
   for (const pin of world.pins) {
     drawRollingPin(ctx, pin.x, GROUND_Y - 12, pin.rot);
@@ -1804,10 +2016,54 @@ export function drawWorld(ctx, world, camX, t) {
     }
     drawKnife(ctx, k.x, k.y, k.rot, k.thrown ? 1.1 : 1);
   }
+  // Falling pots, with a telegraph while they still hang in the air.
+  for (const pot of world.pots) {
+    if (pot.warn > 0) {
+      const pulse = 0.5 + Math.sin(t * 16) * 0.3;
+      ctx.fillStyle = `rgba(192,57,43,${pulse})`;
+      ellipse(ctx, pot.x, GROUND_Y + 4, 30, 8);
+      ctx.strokeStyle = `rgba(192,57,43,${0.6 + pulse * 0.4})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(pot.x, pot.y + 30);
+      ctx.lineTo(pot.x, GROUND_Y - 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.moveTo(pot.x, pot.y - 14);
+      ctx.lineTo(pot.x + 16, pot.y + 14);
+      ctx.lineTo(pot.x - 16, pot.y + 14);
+      ctx.closePath();
+      ctx.fill();
+      text(ctx, '!', pot.x, pot.y + 2, 20, '#fff', 'center');
+    }
+    drawPot(ctx, pot.x, pot.y);
+  }
   // Farmer, then turkey (turkey on top so it reads as the hero).
   const f = s.farmer;
   const running = f.mode === 'chase';
-  drawShadow(ctx, f.x + f.width / 2, GROUND_Y, f.width * 0.6, 0);
+  drawShadow(ctx, f.x + f.width / 2, GROUND_Y, f.width * 0.6, 0, dusk);
+  // Boss sprint: a red aura and speed lines while he lunges.
+  if (f.bossSprint > 0) {
+    const cx = f.x + f.width / 2;
+    const cy = f.y + f.height / 2;
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 90);
+    glow.addColorStop(0, 'rgba(231,76,60,0.45)');
+    glow.addColorStop(1, 'rgba(231,76,60,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 90, cy - 90, 180, 180);
+    ctx.strokeStyle = 'rgba(231,76,60,0.8)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i += 1) {
+      const ly = f.y + 20 + i * 26;
+      ctx.beginPath();
+      ctx.moveTo(cx - f.facing * 60, ly);
+      ctx.lineTo(cx - f.facing * 110, ly);
+      ctx.stroke();
+    }
+  }
   drawFarmer(ctx, f.x, f.y, f.width, f.height, f.facing, t + (running ? 2 : 0), f.mode, { windup: f.windup });
   // "!" alert bubble the moment the farmer spots the turkey — and
   // while he winds up a throw.
@@ -1822,7 +2078,7 @@ export function drawWorld(ctx, world, camX, t) {
   // The garden dog, whenever its kennel is on screen.
   const dog = world.dog;
   if (dog.x > camX - 100 && dog.x < camX + VIEW.width + 100) {
-    drawShadow(ctx, dog.x + dog.width / 2, GROUND_Y, dog.width * 0.6, 0);
+    drawShadow(ctx, dog.x + dog.width / 2, GROUND_Y, dog.width * 0.6, 0, dusk);
     drawDog(ctx, dog.x, dog.y, dog.width, dog.height, dog.facing, t, dog.mode === 'chase');
     if (dog.mode === 'chase') {
       const bx = dog.x + dog.width / 2;
@@ -1835,7 +2091,7 @@ export function drawWorld(ctx, world, camX, t) {
   }
   const tk = s.turkey;
   const moving = Math.abs(tk.vx) > 20;
-  drawShadow(ctx, tk.x + tk.width / 2, GROUND_Y, tk.width * 0.55, GROUND_Y - (tk.y + tk.height));
+  drawShadow(ctx, tk.x + tk.width / 2, GROUND_Y, tk.width * 0.55, GROUND_Y - (tk.y + tk.height), dusk);
   drawTurkey(ctx, tk.x, tk.y, tk.width, tk.height, tk.facing, t, {
     run: moving,
     hidden: tk.hidden,
@@ -1844,6 +2100,7 @@ export function drawWorld(ctx, world, camX, t) {
     lean: tk.lean,
     squashX: tk.squashX,
     squashY: tk.squashY,
+    blink: tk.blink > 0,
   });
   // Pumpkin-pie shield: a golden ring around the turkey while it holds.
   if (tk.shield) {
@@ -1877,6 +2134,23 @@ export function drawWorld(ctx, world, camX, t) {
     ctx.ellipse(cx, cy, 50, 54, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
+  // GOLD RUSH: a bright gold aura — every point doubles right now.
+  if (tk.goldRushTime > 0 && tk.goldTime <= 0) {
+    const cx = tk.x + tk.width / 2;
+    const cy = tk.y + tk.height / 2;
+    const pulse = 0.5 + Math.sin(t * 8) * 0.28;
+    const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 78);
+    glow.addColorStop(0, `rgba(255,215,0,${pulse})`);
+    glow.addColorStop(1, 'rgba(255,215,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 78, cy - 78, 156, 156);
+    ctx.strokeStyle = `rgba(255,215,0,${pulse})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 52, 56, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    text(ctx, 'x2', cx, cy - 62, 18, '#ffd700', 'center');
+  }
   // Pepper shoes: little red shoes on the turkey's feet, with embers.
   if (tk.pepperTime > 0) {
     const fx = tk.x + tk.width / 2 - tk.facing * 8;
@@ -1902,6 +2176,8 @@ export function drawWorld(ctx, world, camX, t) {
   }
   // Particles on top of the actors: feathers, sparks, dust, leaves.
   drawParticles(ctx, world);
+  // Floating score text, rising off the pickups.
+  drawFloaters(ctx, world);
   // Vision cone hint while the farmer patrols.
   if (f.mode === 'patrol') {
     ctx.fillStyle = 'rgba(255,209,102,0.10)';
@@ -1913,6 +2189,8 @@ export function drawWorld(ctx, world, camX, t) {
     ctx.fill();
   }
   ctx.restore();
+  // Dynamic lighting over the whole frame, in screen space.
+  drawLighting(ctx, stage, t, world);
 }
 
 function drawParticles(ctx, world) {
@@ -1943,6 +2221,36 @@ function drawParticles(ctx, world) {
       ctx.globalAlpha = a * 0.7;
       ctx.fillStyle = p.color;
       ellipse(ctx, p.x, p.y, p.size, p.size * 0.7);
+      ctx.restore();
+    } else if (p.kind === 'steam') {
+      // A rising wisp: soft, swelling, nearly gone at the top.
+      ctx.save();
+      ctx.globalAlpha = a * 0.45;
+      ctx.fillStyle = p.color;
+      ellipse(ctx, p.x, p.y, p.size, p.size * 0.8);
+      ctx.restore();
+    } else if (p.kind === 'firefly') {
+      // A night spark with a pulsing halo.
+      const pulse = 0.5 + Math.sin(p.rot * 3 + p.life * 6) * 0.4;
+      ctx.save();
+      ctx.globalAlpha = a * pulse;
+      ctx.fillStyle = p.color;
+      ellipse(ctx, p.x, p.y, p.size, p.size);
+      ctx.globalAlpha = a * pulse * 0.35;
+      ellipse(ctx, p.x, p.y, p.size * 2.6, p.size * 2.6);
+      ctx.restore();
+    } else if (p.kind === 'butterfly') {
+      // Two wings beating as it drifts: a flap from the clock.
+      const flap = Math.sin(p.life * 14 + p.rot) * 0.7;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = a * 0.95;
+      ctx.fillStyle = p.color;
+      ctx.rotate(flap * 0.4);
+      ellipse(ctx, -5, -2, 6, 3);
+      ellipse(ctx, 5, -2, 6, 3);
+      ctx.fillStyle = 'rgba(60,30,10,0.7)';
+      ellipse(ctx, 0, 0, 2, 5);
       ctx.restore();
     } else if (p.kind === 'leaf') {
       ctx.save();
@@ -1993,13 +2301,14 @@ export function drawTitle(ctx, t, best) {
   outlineText(ctx, '— TURKEY RUN —', VIEW.width / 2, 182, 34, '#fdebd0', 'center');
   text(ctx, 'Thanksgiving is coming. The farmer wants YOU for dinner.', VIEW.width / 2, 232, 24, '#fff', 'center');
   text(ctx, 'Run 1,800 m through 6 stages — farmyard, barn, garden,', VIEW.width / 2, 264, 24, '#fff', 'center');
-  text(ctx, 'kitchen, dining room and back door — and out to freedom!', VIEW.width / 2, 296, 24, '#fff', 'center');
-  drawPanel(ctx, VIEW.width / 2 - 330, 330, 660, 176, 18);
+  text(ctx, 'kitchen, dining room and back door — 14 hazards, 7 power-ups, one very angry farmer!', VIEW.width / 2, 296, 24, '#fff', 'center');
+  drawPanel(ctx, VIEW.width / 2 - 330, 330, 660, 186, 18);
   text(ctx, 'ARROWS / WASD — run      SPACE — jump / air-dash', VIEW.width / 2, 362, 22, '#ffd166', 'center');
   text(ctx, 'DOWN — hide behind hay bales      SHIFT — dash', VIEW.width / 2, 396, 22, '#ffd166', 'center');
   text(ctx, 'Mouse — steer      P — pause      R — restart      M — mute', VIEW.width / 2, 430, 22, '#ffd166', 'center');
-  text(ctx, 'Corn +10   Feather +25   Pie = shield   Near-miss +5   Combo to x2', VIEW.width / 2, 460, 20, '#fdebd0', 'center');
-  text(ctx, 'Gold = invincible   Pepper = speed   Magnet = corn   Heart = +1 life', VIEW.width / 2, 486, 18, '#ffd166', 'center');
+  text(ctx, 'Corn +10   Feather +25   Pie = shield   Near-miss +5   Combo to x2', VIEW.width / 2, 458, 19, '#fdebd0', 'center');
+  text(ctx, 'Gold = invincible   Pepper = speed   Magnet = corn   Heart = +1 life', VIEW.width / 2, 480, 17, '#ffd166', 'center');
+  text(ctx, 'Gold corn = GOLD RUSH x2   Watch = slow-mo   Pots fall! Boss sprints!', VIEW.width / 2, 500, 17, '#ffd166', 'center');
   const pulse = 0.75 + Math.sin(t * 4) * 0.25;
   ctx.fillStyle = `rgba(241,196,15,${pulse})`;
   // Button wider than its label, with room to spare: the text used to

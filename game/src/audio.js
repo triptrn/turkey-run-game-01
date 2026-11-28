@@ -145,6 +145,25 @@ export function createAudio() {
       tone(180, 0.35, 'sawtooth', 0.12, 60, 0);
       tone(240, 0.3, 'sawtooth', 0.09, 90, 0.1);
     },
+    // A falling pot clattering onto the kitchen floor.
+    clatter() {
+      tone(900, 0.05, 'square', 0.14, 500, 0);
+      tone(620, 0.07, 'square', 0.12, 300, 0.05);
+      noiseBurst(0.12, 0.18, 1800, 0.02);
+      tone(420, 0.1, 'square', 0.08, 200, 0.12);
+    },
+    // Time slowing: a dreamy descending shimmer.
+    slowmo() {
+      tone(1200, 0.3, 'sine', 0.1, 500, 0);
+      tone(1600, 0.3, 'sine', 0.08, 700, 0.06);
+      tone(2000, 0.25, 'triangle', 0.07, 900, 0.12);
+    },
+    // The boss sprint: a low rising roar.
+    bossRoar() {
+      tone(110, 0.35, 'sawtooth', 0.16, 260, 0);
+      tone(90, 0.3, 'square', 0.1, 180, 0.08);
+      noiseBurst(0.25, 0.12, 400, 0.05);
+    },
     // Slide-whistle telegraph before a knife drops or is thrown.
     warn() {
       tone(1250, 0.42, 'sine', 0.09, 480);

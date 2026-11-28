@@ -149,6 +149,13 @@ export function stageShot(name, world) {
     f.spottedFlash = 1;
     world.message = 'The dog is after you!';
     world.messageTime = 5;
+    // A GOLD RUSH in full swing: golden corn just grabbed, a pocket
+    // watch waiting ahead, butterflies over the flower beds.
+    t.goldRushTime = 4;
+    world.level.goldCorn[1].taken = false;
+    world.level.watches[0].taken = false;
+    world.level.watches[0].x = 7450;
+    world.level.watches[0].y = GROUND_Y - 46;
     return { screen: SCREEN_PLAY, best: 480, cameraX: null };
   }
   if (name === 'kitchen') {
@@ -169,6 +176,12 @@ export function stageShot(name, world) {
     oven.cycle = 0.4;
     oven.hot = true;
     world.knives.push({ x: tk.x + 130, y: 190, vy: 480, kind: 'fall', rot: 0.3, thrown: false, warn: 0, minDist: 1e9, awarded: false });
+    // A pot hanging in the air above the turkey, about to drop, and
+    // steam curling off the hot second oven.
+    world.pots.push({ x: tk.x + 260, y: 60, vy: 0, warn: 0.4, landed: false, life: 0 });
+    for (let i = 0; i < 8; i += 1) {
+      world.particles.push({ kind: 'steam', x: 10650 + 30 + i * 16, y: 470 - i * 14, vx: 0, vy: -30, life: 1.6, maxLife: 1.6, size: 8 + i, color: 'rgba(255,250,240,0.5)', rot: i, spin: 0 });
+    }
     const f = s.farmer;
     f.x = 10700;
     f.y = GROUND_Y - f.height;
@@ -204,6 +217,15 @@ export function stageShot(name, world) {
     pan.hot = true;
     world.level.pies.push({ x: 13620, y: GROUND_Y - 46, taken: false, bob: 0 });
     world.level.goldFeathers.push({ x: 13700, y: GROUND_Y - 160, taken: false, bob: 0 });
+    // A GOLD RUSH in the dining room: golden corn and a pocket watch
+    // waiting ahead, time already slowed, shield up, combo hot.
+    world.level.goldCorn[2].x = 13580;
+    world.level.goldCorn[2].y = GROUND_Y - 46;
+    world.level.watches[1].x = 13680;
+    world.level.watches[1].y = GROUND_Y - 46;
+    tk.goldRushTime = 5;
+    world.slowmo = 2;
+    world.slowmoFactor = 0.45;
     const f = s.farmer;
     f.x = 13800;
     f.y = GROUND_Y - f.height;
@@ -215,7 +237,8 @@ export function stageShot(name, world) {
     return { screen: SCREEN_PLAY, best: 1100, cameraX: null };
   }
   if (name === 'end') {
-    // The escape: turkey at the back door under the moon, score tallied.
+    // The escape: turkey at the back door under the moon, score tallied,
+    // the boss farmer sprinting in behind — and fireflies over the yard.
     s.turkey.x = ESCAPE_X - 90;
     s.turkey.y = GROUND_Y - s.turkey.height;
     s.turkey.facing = 1;
@@ -223,6 +246,21 @@ export function stageShot(name, world) {
     s.distance = Math.floor((ESCAPE_X - 90) / 10);
     s.stage = 5;
     world.stageCorn[5] = 5;
+    world.finalChase = true;
+    const f = s.farmer;
+    // The boss, mid-lunge at the door, just right of the end panel.
+    f.x = ESCAPE_X - 60;
+    f.y = GROUND_Y - f.height;
+    f.mode = 'chase';
+    f.facing = -1;
+    f.bossSprint = 0.6;
+    f.bossWindup = 0;
+    // Fireflies where they can be seen: left of the panel and right
+    // of it, by the door.
+    const flySpots = [[16800, 420], [16920, 500], [17010, 360], [17760, 340], [17860, 460], [17930, 380], [17800, 520]];
+    for (let i = 0; i < flySpots.length; i += 1) {
+      world.particles.push({ kind: 'firefly', x: flySpots[i][0], y: flySpots[i][1], vx: 0, vy: 0, life: 5, maxLife: 5, size: 3 + (i % 2), color: '#beff78', rot: i * 1.3, spin: 0 });
+    }
     s.over = true;
     s.escaped = true;
     s.outcome = 'escaped';
