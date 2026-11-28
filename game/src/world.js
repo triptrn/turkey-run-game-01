@@ -3,7 +3,7 @@
 // turkey's physics, the farmer's hunt, the knives and the oven, and keeps
 // score, distance, lives and the win/lose state. Everything here is pure
 // game logic; render.js only draws what this file reports.
-import { ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, SCORE, STAGES, TURKEY, stageIndexAt } from './config.js';
+import { DOG, ESCAPE_X, FARMER, GROUND_Y, KNIFE_WARN, LEVEL_LENGTH, PX_PER_METRE, SCORE, STAGES, TURKEY, stageIndexAt } from './config.js';
 import { makeRandom, range } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -24,6 +24,9 @@ function buildLevel(rng) {
   const bales = [];
   const stuckKnives = [];
   const ovens = [];
+  const pans = [];
+  const puddles = [];
+  const pies = [];
   // Corn trails the whole route; feathers sit higher and rarer.
   for (let x = 320; x < LEVEL_LENGTH - 300; x += 1) {
     const gap = range(rng, 150, 260);
@@ -32,24 +35,39 @@ function buildLevel(rng) {
     corn.push({ x, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
     if (rng() < 0.22) corn.push({ x: x + 46, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
   }
-  for (let i = 0; i < 9; i += 1) {
-    const x = 900 + i * 720 + range(rng, -120, 120);
+  for (let i = 0; i < 14; i += 1) {
+    const x = 900 + i * 780 + range(rng, -120, 120);
     feathers.push({ x, y: GROUND_Y - 150 - rng() * 60, taken: false, bob: rng() * 6.28 });
   }
-  // Hay bales: the turkey's hiding places, one or two per stage.
-  const baleSpots = [700, 1500, 2050, 2900, 3600, 4300, 5200, 5900, 6500];
+  // Hide spots: hay bales outdoors, wooden crates indoors. One or two
+  // per stage, always near where the farmer patrols.
+  const baleSpots = [700, 1500, 2050, 2900, 3600, 4300, 5200, 5900, 6500, 6900, 7800, 8500, 9300, 10100, 10900, 11400];
   for (const spot of baleSpots) {
-    bales.push({ x: spot + range(rng, -50, 50), width: 96, height: 74 });
+    bales.push({ x: spot + range(rng, -50, 50), width: 96, height: 74, kind: spot < 7200 ? 'bale' : 'crate' });
   }
   // Knives stuck in the ground: jump them or lose a life.
-  const knifeSpots = [1150, 1850, 2750, 3350, 4050, 4650, 5450, 6150, 6650];
+  const knifeSpots = [1150, 1850, 2750, 3350, 4050, 4650, 5450, 6150, 6650, 7450, 8150, 8950, 9750, 10450, 11200];
   for (const spot of knifeSpots) {
     stuckKnives.push({ x: spot + range(rng, -40, 40), width: 22, height: 54 });
   }
   // Two ovens guard the kitchen stage.
-  ovens.push({ x: 5350, width: 150, cycle: 0, hot: false });
-  ovens.push({ x: 6250, width: 150, cycle: 1.4, hot: false });
-  return { corn, feathers, bales, stuckKnives, ovens };
+  ovens.push({ x: 7750, width: 150, cycle: 0, hot: false });
+  ovens.push({ x: 8650, width: 150, cycle: 1.4, hot: false });
+  // Hot pans: smaller than ovens, same cycling heat, in the kitchen
+  // and the dining room.
+  pans.push({ x: 7500, width: 90, cycle: 0.6, hot: false });
+  pans.push({ x: 8900, width: 90, cycle: 1.8, hot: false });
+  pans.push({ x: 10100, width: 90, cycle: 1.1, hot: false });
+  // Gravy puddles: no damage, but wading through one slows the turkey.
+  puddles.push({ x: 8100, width: 150 });
+  puddles.push({ x: 10600, width: 170 });
+  puddles.push({ x: 11300, width: 150 });
+  // Pumpkin-pie slices: rare, one per stage from the barn on, each
+  // worth a shield that eats the next hit.
+  for (const spot of [2600, 6800, 9900, 11500]) {
+    pies.push({ x: spot, y: GROUND_Y - 46, taken: false, bob: rng() * 6.28 });
+  }
+  return { corn, feathers, bales, stuckKnives, ovens, pans, puddles, pies };
 }
 
 export function createWorld(seed) {
@@ -81,6 +99,8 @@ export function createWorld(seed) {
     world.rng = makeRandom(seed);
     world.level = buildLevel(world.rng);
     world.knives = [];
+    world.pins = [];
+    world.pinTimer = 3;
     world.particles = [];
     world.shake = 0;
     world.combo = 0;
@@ -95,6 +115,21 @@ export function createWorld(seed) {
     world.caughtPlayed = false;
     world.message = '';
     world.messageTime = 0;
+    // The garden dog: patrols its kennel until the turkey comes close.
+    world.dog = {
+      x: 6500,
+      y: GROUND_Y - DOG.height,
+      vx: 0,
+      width: DOG.width,
+      height: DOG.height,
+      facing: -1,
+      mode: 'patrol',
+      patrolMin: 6200,
+      patrolMax: 6800,
+      loseTimer: 0,
+      barked: false,
+      stepTimer: 0,
+    };
     world.state = {
       screen: 'title',
       outcome: null,
@@ -117,6 +152,7 @@ export function createWorld(seed) {
         dashCooldown: 0,
         hidden: false,
         invuln: 0,
+        shield: false,
         stepTimer: 0,
         checkpoint: 130,
         // Squash-and-stretch: 1 is rest; jump stretches, landing squashes.
@@ -230,6 +266,16 @@ function comboMultiplier(world) {
 
 function hurtTurkey(world, events) {
   const t = world.state.turkey;
+  // A pumpkin-pie shield eats the hit instead of a life.
+  if (t.shield) {
+    t.shield = false;
+    t.invuln = 1.5;
+    world.shake = 6;
+    world.message = 'Shield saved you!';
+    world.messageTime = 1.6;
+    burstFeathers(world, t.x + t.width / 2, t.y + t.height / 2);
+    return events | EVENT_HURT;
+  }
   if (t.invuln > 0) return events;
   t.invuln = 2;
   t.vy = -320;
@@ -252,6 +298,16 @@ function hurtTurkey(world, events) {
 function catchTurkey(world, events) {
   const t = world.state.turkey;
   const f = world.state.farmer;
+  // A pumpkin-pie shield eats the grab instead of a life.
+  if (t.shield) {
+    t.shield = false;
+    t.invuln = 1.5;
+    world.shake = 6;
+    world.message = 'Shield saved you!';
+    world.messageTime = 1.6;
+    t.x = Math.max(20, t.x - 120);
+    return events | EVENT_HURT;
+  }
   if (t.invuln > 0) return events;
   t.invuln = 2;
   world.state.lives -= 1;
@@ -278,6 +334,68 @@ function catchTurkey(world, events) {
   return events | EVENT_HURT;
 }
 
+// --- The garden dog ------------------------------------------------------
+// Patrols its kennel; barks and chases when the turkey comes close,
+// gives up after a few seconds of losing the scent, and trots home
+// once the turkey has left the garden.
+function updateDog(world, dt, audio) {
+  const dog = world.dog;
+  const t = world.state.turkey;
+  const inGarden = world.state.stage === 2;
+  const tcx = t.x + t.width / 2;
+  const dcx = dog.x + dog.width / 2;
+  const dist = Math.abs(tcx - dcx);
+  const canSee = inGarden && !t.hidden && dist < DOG.sightRange;
+  if (dog.mode === 'patrol') {
+    const targetVx = dog.facing * DOG.patrolSpeed;
+    dog.vx += Math.max(-DOG.accel * dt, Math.min(DOG.accel * dt, targetVx - dog.vx));
+    dog.x += dog.vx * dt;
+    if (dog.x < dog.patrolMin) { dog.x = dog.patrolMin; dog.facing = 1; }
+    if (dog.x > dog.patrolMax) { dog.x = dog.patrolMax; dog.facing = -1; }
+    if (canSee) {
+      dog.mode = 'chase';
+      dog.loseTimer = 0;
+      if (audio && !dog.barked) {
+        dog.barked = true;
+        audio.bark();
+      }
+      world.message = 'The dog is after you!';
+      world.messageTime = 1.6;
+    }
+  } else if (dog.mode === 'chase') {
+    dog.facing = tcx > dcx ? 1 : -1;
+    const targetVx = dog.facing * DOG.chaseSpeed;
+    dog.vx += Math.max(-DOG.accel * dt, Math.min(DOG.accel * dt, targetVx - dog.vx));
+    dog.x += dog.vx * dt;
+    if (!canSee) {
+      dog.loseTimer += dt;
+      if (dog.loseTimer > DOG.giveUpTime) {
+        dog.mode = 'return';
+        dog.barked = false;
+      }
+    } else {
+      dog.loseTimer = 0;
+    }
+    if (!inGarden) dog.mode = 'return';
+    if (Math.abs(dog.vx) > 40) {
+      dog.stepTimer -= dt;
+      if (dog.stepTimer <= 0) {
+        dog.stepTimer = 0.3;
+        if (audio) audio.step();
+      }
+    }
+  } else if (dog.mode === 'return') {
+    const home = (dog.patrolMin + dog.patrolMax) / 2;
+    const dir = home > dog.x ? 1 : -1;
+    dog.facing = dir;
+    const targetVx = dir * DOG.patrolSpeed;
+    dog.vx += Math.max(-DOG.accel * dt, Math.min(DOG.accel * dt, targetVx - dog.vx));
+    dog.x += dog.vx * dt;
+    if (Math.abs(home - dog.x) < 24) dog.mode = 'patrol';
+  }
+  dog.x = Math.max(20, Math.min(LEVEL_LENGTH - 80, dog.x));
+}
+
 export function stepWorld(world, dt, input, audio) {
   const s = world.state;
   const t = s.turkey;
@@ -294,6 +412,20 @@ export function stepWorld(world, dt, input, audio) {
   t.crouch = input.crouching() && t.onGround;
   t.hidden = turkeyHidden(world);
   let targetSpeed = TURKEY.walkSpeed;
+  // Gravy slows the turkey to a wade while it stands in a puddle.
+  let inGravy = false;
+  for (const puddle of world.level.puddles) {
+    if (t.onGround && t.x + t.width > puddle.x && t.x < puddle.x + puddle.width) {
+      inGravy = true;
+      break;
+    }
+  }
+  if (inGravy) {
+    targetSpeed *= 0.55;
+    if (world.rng() < 0.12) {
+      spawnParticle(world, 'dust', t.x + t.width / 2 + (world.rng() - 0.5) * 40, GROUND_Y - 4, (world.rng() - 0.5) * 30, -20 - world.rng() * 20, 0.5, 4, 'rgba(120,72,30,0.6)');
+    }
+  }
   if (t.dashTime > 0) {
     t.dashTime -= dt;
     targetSpeed = TURKEY.dashSpeed;
@@ -365,7 +497,7 @@ export function stepWorld(world, dt, input, audio) {
 
   // Stage + checkpoint + distance.
   s.stage = stageIndexAt(t.x);
-  s.distance = Math.max(s.distance, Math.floor(t.x / 50));
+  s.distance = Math.max(s.distance, Math.floor(t.x / PX_PER_METRE));
   const stageStart = STAGES[s.stage].from + 130;
   if (t.x > stageStart + 200) t.checkpoint = stageStart;
   // A short intro banner slides in whenever a new stage begins.
@@ -385,8 +517,8 @@ export function stepWorld(world, dt, input, audio) {
   if (world.shake > 0) world.shake = Math.max(0, world.shake - dt * 22);
   updateParticles(world, dt);
   // Ambient life: drifting autumn leaves outdoors, floating dust motes
-  // in the barn and kitchen, so the air itself feels alive.
-  if (s.stage < 2) {
+  // in the barn, kitchen and dining room, so the air itself feels alive.
+  if (s.stage === 0 || s.stage === 2) {
     world.leafTimer -= dt;
     if (world.leafTimer <= 0) {
       world.leafTimer = 0.45 + world.rng() * 0.4;
@@ -423,6 +555,25 @@ export function stepWorld(world, dt, input, audio) {
       if (audio) audio.feather();
     }
   }
+  // Pumpkin pie: a shield that eats the next hit. Only one at a time.
+  for (const pie of world.level.pies) {
+    if (!pie.taken && Math.abs(t.x + t.width / 2 - pie.x) < 46 && Math.abs(t.y + t.height / 2 - pie.y) < 58) {
+      pie.taken = true;
+      world.combo += 1;
+      world.comboTimer = 4;
+      s.score += Math.round(SCORE.pie * comboMultiplier(world));
+      if (!t.shield) {
+        t.shield = true;
+        world.message = 'Pumpkin pie! Shield up!';
+      } else {
+        world.message = 'Pumpkin pie! +50';
+      }
+      world.messageTime = 1.6;
+      sparkle(world, pie.x, pie.y);
+      events |= EVENT_COLLECT;
+      if (audio) audio.pie();
+    }
+  }
 
   // --- Stuck knives: jump them -----------------------------------------
   // Forgiving by design: the blade is thin, so only the turkey's
@@ -456,8 +607,63 @@ export function stepWorld(world, dt, input, audio) {
     }
   }
   if (audio) {
-    if (ovenHot && s.stage === 2) audio.hissStart();
+    if (ovenHot && s.stage === 3) audio.hissStart();
     else audio.hissStop();
+  }
+
+  // --- Hot pans: smaller than ovens, same cycling heat -----------------
+  for (const pan of world.level.pans) {
+    pan.cycle += dt;
+    const period = 2.6;
+    pan.hot = (pan.cycle % period) < 1.0;
+    if (pan.hot && t.x + t.width > pan.x && t.x < pan.x + pan.width && t.y + t.height > GROUND_Y - 40) {
+      if (t.invuln <= 0) {
+        events = hurtTurkey(world, events);
+        if (audio) audio.hurt();
+      }
+    }
+  }
+
+  // --- Rolling pins: they roll in from ahead in the dining room -------
+  // They roll along the floor, so jumping clean over one is the dodge;
+  // they always announce themselves with a rumble and a dust puff.
+  if (s.stage === 4) {
+    world.pinTimer -= dt;
+    if (world.pinTimer <= 0) {
+      world.pinTimer = 2.2 + world.rng() * 1.2;
+      world.pins.push({ x: t.x + 950, vx: -190 - s.stage * 8, rot: 0 });
+      dustPuff(world, t.x + 900, GROUND_Y, 6);
+      if (audio) audio.warn();
+    }
+  }
+  for (let i = world.pins.length - 1; i >= 0; i -= 1) {
+    const pin = world.pins[i];
+    pin.x += pin.vx * dt;
+    pin.rot += pin.vx * dt * 0.02;
+    if (pin.x < t.x - 800 || pin.x > LEVEL_LENGTH) {
+      world.pins.splice(i, 1);
+      continue;
+    }
+    const tcx = t.x + t.width / 2;
+    if (t.invuln <= 0 && Math.abs(pin.x - tcx) < 42 && t.y + t.height > GROUND_Y - 30) {
+      events = hurtTurkey(world, events);
+      if (audio) audio.hurt();
+      world.pins.splice(i, 1);
+    }
+  }
+
+  // --- The garden dog ----------------------------------------------------
+  // Patrols its kennel; barks and chases when the turkey comes close,
+  // gives up after a few seconds of losing the scent.
+  updateDog(world, dt, audio, events);
+  {
+    const dog = world.dog;
+    const tcx = t.x + t.width / 2;
+    const dcx = dog.x + dog.width / 2;
+    if (dog.mode === 'chase' && t.invuln <= 0 && Math.abs(tcx - dcx) < 48 && GROUND_Y - (t.y + t.height) < 6) {
+      events = hurtTurkey(world, events);
+      if (audio) audio.hurt();
+    }
   }
 
   // --- Falling knives: telegraphed, never a surprise -------------------

@@ -427,6 +427,10 @@ function drawBackground(ctx, stage, camX, t, opts) {
     drawKitchenInterior(ctx, camX, t);
   } else if (stage.id === 'barn') {
     drawBarnInterior(ctx, camX, t);
+  } else if (stage.id === 'garden') {
+    drawGarden(ctx, camX, t);
+  } else if (stage.id === 'dining') {
+    drawDiningRoom(ctx, camX, t);
   } else {
     drawFarmyard(ctx, stage, camX, t, opts && opts.calm);
   }
@@ -681,13 +685,368 @@ function drawKitchenInterior(ctx, camX, t) {
   ctx.fillRect(520, 140, 480, 480);
 }
 
+// --- Garden: green lawn, hedges, flower beds, a dog kennel ------------
+function drawGarden(ctx, camX, t) {
+  // Sun and soft clouds.
+  ctx.fillStyle = '#fff3b0';
+  ellipse(ctx, VIEW.width - 150, 80, 42, 42);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 3; i += 1) {
+    const cx = ((i * 420 - camX * 0.2 + t * 5) % (VIEW.width + 300) + VIEW.width + 300) % (VIEW.width + 300) - 150;
+    ellipse(ctx, cx, 64 + i * 40, 48, 16);
+    ellipse(ctx, cx + 30, 70 + i * 40, 34, 12);
+  }
+  // Flower beds: rows of bright dots along the back.
+  const flowerColors = ['#e74c3c', '#f1c40f', '#e67e22', '#af7ac5', '#ec7063'];
+  for (let i = 0; i < 24; i += 1) {
+    const fx = ((i * 173 - camX * 0.6) % (VIEW.width + 120) + VIEW.width + 120) % (VIEW.width + 120) - 60;
+    const fy = GROUND_Y - 44 - ((i * 37) % 26);
+    ctx.fillStyle = flowerColors[i % flowerColors.length];
+    ellipse(ctx, fx, fy, 7, 7);
+    ctx.fillStyle = '#27ae60';
+    ctx.fillRect(fx - 1, fy + 4, 2, 10);
+  }
+  // Hedges: dark green rounded bushes along the back fence.
+  for (let i = 0; i < 5; i += 1) {
+    const hx = ((i * 300 - camX * 0.45) % (VIEW.width + 400) + VIEW.width + 400) % (VIEW.width + 400) - 200;
+    ctx.fillStyle = '#2e7d32';
+    ellipse(ctx, hx, GROUND_Y - 30, 90, 42);
+    ellipse(ctx, hx - 60, GROUND_Y - 16, 55, 28);
+    ellipse(ctx, hx + 60, GROUND_Y - 16, 55, 28);
+    ctx.fillStyle = '#388e3c';
+    ellipse(ctx, hx, GROUND_Y - 44, 60, 26);
+  }
+  // White picket fence in front of the hedges.
+  ctx.fillStyle = '#f5f5f5';
+  const start = -((camX * 0.8) % 70);
+  for (let x = start; x < VIEW.width; x += 70) {
+    ctx.beginPath();
+    ctx.moveTo(x, GROUND_Y - 52);
+    ctx.lineTo(x + 5, GROUND_Y - 60);
+    ctx.lineTo(x + 10, GROUND_Y - 52);
+    ctx.lineTo(x + 10, GROUND_Y - 8);
+    ctx.lineTo(x, GROUND_Y - 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillRect(0, GROUND_Y - 26, VIEW.width, 5);
+  // Dog kennel: a little wooden house with a bone sign.
+  const kx = 300 - ((camX * 0.55) % (VIEW.width + 800));
+  ctx.fillStyle = '#8a5a2b';
+  ctx.fillRect(kx, GROUND_Y - 96, 110, 96);
+  ctx.fillStyle = '#6e4526';
+  ctx.beginPath();
+  ctx.moveTo(kx - 10, GROUND_Y - 96);
+  ctx.lineTo(kx + 55, GROUND_Y - 140);
+  ctx.lineTo(kx + 120, GROUND_Y - 96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#2c1a12';
+  ctx.beginPath();
+  ctx.arc(kx + 55, GROUND_Y - 44, 26, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(kx + 29, GROUND_Y - 44, 52, 44);
+  text(ctx, 'DOG', kx + 55, GROUND_Y - 108, 16, '#fdebd0', 'center');
+  // Stone path.
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  for (let i = 0; i < 6; i += 1) {
+    const px = ((i * 220 - camX * 0.9) % (VIEW.width + 200) + VIEW.width + 200) % (VIEW.width + 200) - 100;
+    ellipse(ctx, px, GROUND_Y + 46, 34, 10);
+  }
+}
+
+// --- Dining room: chandelier, long table, curtains, portraits ----------
+function drawDiningRoom(ctx, camX, t) {
+  // Deep plum wall above a gold wainscot.
+  ctx.fillStyle = '#5d3a5e';
+  ctx.fillRect(0, 0, VIEW.width, GROUND_Y);
+  ctx.fillStyle = '#c9a227';
+  ctx.fillRect(0, GROUND_Y - 150, VIEW.width, 10);
+  ctx.fillStyle = '#4a2c3a';
+  ctx.fillRect(0, GROUND_Y - 140, VIEW.width, 140);
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 2;
+  const off = -((camX * 0.7) % 130);
+  for (let x = off; x < VIEW.width; x += 130) {
+    ctx.beginPath();
+    ctx.moveTo(x, GROUND_Y - 140);
+    ctx.lineTo(x, GROUND_Y);
+    ctx.stroke();
+  }
+  // Portraits in gold frames: stern farmer ancestors.
+  for (let i = 0; i < 3; i += 1) {
+    const px = 180 + i * 420 - ((camX * 0.25) % 90);
+    ctx.fillStyle = '#c9a227';
+    roundRect(ctx, px, 60, 110, 130, 6);
+    ctx.fill();
+    ctx.fillStyle = '#7a5a3a';
+    ctx.fillRect(px + 8, 68, 94, 114);
+    ctx.fillStyle = '#f2c89b';
+    ellipse(ctx, px + 55, 120, 22, 24);
+    ctx.fillStyle = '#e8e8e8';
+    ellipse(ctx, px + 55, 152, 26, 12);
+    ctx.fillStyle = '#3b2a1a';
+    ellipse(ctx, px + 55, 96, 24, 8);
+  }
+  // Red curtains at the edges.
+  for (const cx of [30, VIEW.width - 30]) {
+    ctx.fillStyle = '#922b21';
+    ctx.beginPath();
+    ctx.moveTo(cx - 34, 0);
+    ctx.lineTo(cx + 34, 0);
+    ctx.lineTo(cx + 22, GROUND_Y - 180);
+    ctx.lineTo(cx - 22, GROUND_Y - 180);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#c9a227';
+    ctx.fillRect(cx - 34, 0, 68, 12);
+  }
+  // Chandelier with warm candle glow.
+  const chx = VIEW.width / 2;
+  const flick = 0.7 + Math.sin(t * 6) * 0.1 + Math.sin(t * 15) * 0.06;
+  const glow = ctx.createRadialGradient(chx, 120, 10, chx, 120, 220);
+  glow.addColorStop(0, `rgba(255,205,110,${0.4 * flick})`);
+  glow.addColorStop(1, 'rgba(255,205,110,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(chx - 220, -20, 440, 300);
+  ctx.strokeStyle = '#3b2a1a';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(chx, 0);
+  ctx.lineTo(chx, 80);
+  ctx.stroke();
+  ctx.fillStyle = '#c9a227';
+  ellipse(ctx, chx, 96, 90, 12);
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.fillStyle = '#f9e79f';
+    ctx.fillRect(chx + i * 52 - 4, 58, 8, 30);
+    ctx.fillStyle = '#ff9f1c';
+    ellipse(ctx, chx + i * 52, 52, 5, 9);
+  }
+  // The Thanksgiving table: white cloth, candles, dishes and a
+  // cornucopia spilling fruit at the centre.
+  ctx.fillStyle = '#f9f5ee';
+  roundRect(ctx, 300, 430, 680, 34, 8);
+  ctx.fill();
+  ctx.fillStyle = '#8a5a2b';
+  ctx.fillRect(320, 464, 26, 148);
+  ctx.fillRect(934, 464, 26, 148);
+  for (let i = 0; i < 3; i += 1) {
+    const cx = 400 + i * 220;
+    ctx.fillStyle = '#f1c40f';
+    ellipse(ctx, cx, 424, 16, 5);
+    ctx.fillStyle = '#fff';
+    ellipse(ctx, cx, 420, 4, 10);
+    ctx.fillStyle = '#ff9f1c';
+    ellipse(ctx, cx, 408, 4, 8);
+  }
+  // Dishes: a pie, a bowl of corn, a loaf of bread.
+  ctx.fillStyle = '#d35400';
+  ellipse(ctx, 560, 424, 34, 10);
+  ctx.fillStyle = '#f1c40f';
+  ellipse(ctx, 640, 424, 22, 9);
+  ctx.fillStyle = '#a4713a';
+  ellipse(ctx, 740, 424, 30, 12);
+  // Cornucopia: a golden horn spilling apples and grapes.
+  ctx.save();
+  ctx.translate(840, 418);
+  ctx.rotate(-0.5);
+  ctx.fillStyle = '#c9a227';
+  ctx.beginPath();
+  ctx.moveTo(-34, 0);
+  ctx.quadraticCurveTo(0, -22, 40, -6);
+  ctx.quadraticCurveTo(0, 12, -34, 0);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#c0392b';
+  ellipse(ctx, 872, 408, 8, 8);
+  ellipse(ctx, 884, 416, 7, 7);
+  ctx.fillStyle = '#8e44ad';
+  ellipse(ctx, 862, 420, 6, 6);
+  ellipse(ctx, 876, 424, 6, 6);
+  ctx.fillStyle = '#f1c40f';
+  ellipse(ctx, 890, 406, 7, 7);
+}
+
+// --- The farmer's dog ------------------------------------------------------
+function drawDog(ctx, x, y, w, h, facing, t, running) {
+  const phase = t * (running ? 14 : 5);
+  const legSwing = Math.sin(phase);
+  const bob = running ? Math.abs(Math.cos(phase)) * 2 : Math.sin(t * 2) * 1;
+  ctx.save();
+  ctx.translate(x + w / 2, y + h);
+  ctx.scale(facing, 1);
+  ctx.translate(0, -bob);
+  // Tail, wagging hard.
+  ctx.strokeStyle = '#6e421f';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-24, -30);
+  ctx.quadraticCurveTo(-36, -44 + Math.sin(t * 10) * 6, -30, -52);
+  ctx.stroke();
+  // Legs, scrabbling when it runs.
+  ctx.strokeStyle = '#5d3a1f';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-12, -16);
+  ctx.lineTo(-12 + legSwing * 8, -1);
+  ctx.moveTo(12, -16);
+  ctx.lineTo(12 - legSwing * 8, -1);
+  ctx.moveTo(-4, -16);
+  ctx.lineTo(-4 - legSwing * 7, -1);
+  ctx.moveTo(4, -16);
+  ctx.lineTo(4 + legSwing * 7, -1);
+  ctx.stroke();
+  // Body: a brown barrel with a darker back.
+  ctx.fillStyle = '#8a5a2b';
+  ellipse(ctx, 0, -24, 30, 16);
+  ctx.fillStyle = '#6e421f';
+  ellipse(ctx, -2, -30, 26, 10);
+  // Head with floppy ears, a wet nose and a tongue.
+  ctx.fillStyle = '#8a5a2b';
+  ellipse(ctx, 28, -36, 14, 12);
+  ctx.fillStyle = '#6e421f';
+  ellipse(ctx, 20, -38, 6, 12);
+  ellipse(ctx, 24, -44, 6, 10);
+  ctx.fillStyle = '#2c1a12';
+  ellipse(ctx, 41, -38, 4, 3);
+  ctx.fillStyle = '#e74c3c';
+  ctx.fillRect(36, -30, 5, 8 + Math.sin(t * 8) * 2);
+  ctx.fillStyle = '#000';
+  ellipse(ctx, 30, -40, 2, 2.5);
+  // Red collar.
+  ctx.strokeStyle = '#c0392b';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(16, -28);
+  ctx.lineTo(16, -42);
+  ctx.stroke();
+  ctx.fillStyle = '#f1c40f';
+  ellipse(ctx, 16, -26, 3, 3);
+  ctx.restore();
+}
+
+function drawRollingPin(ctx, x, y, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = '#c98f4e';
+  roundRect(ctx, -34, -9, 68, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = '#a4713a';
+  roundRect(ctx, -46, -5, 14, 10, 5);
+  ctx.fill();
+  roundRect(ctx, 32, -5, 14, 10, 5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90,50,16,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-30, -4);
+  ctx.lineTo(30, -4);
+  ctx.moveTo(-30, 4);
+  ctx.lineTo(30, 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHotPan(ctx, x, y, w, hot, t) {
+  if (hot) {
+    const flicker = 0.3 + Math.sin(t * 10) * 0.08;
+    const glow = ctx.createRadialGradient(x + w / 2, y + 10, 6, x + w / 2, y + 10, 130);
+    glow.addColorStop(0, `rgba(255,159,28,${flicker})`);
+    glow.addColorStop(1, 'rgba(255,159,28,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 90, y - 90, w + 180, 160);
+    ctx.fillStyle = '#ff9f1c';
+    for (let i = 0; i < 3; i += 1) {
+      const fx = x + 18 + i * 26 + Math.sin(t * 11 + i * 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(fx, y + 8);
+      ctx.quadraticCurveTo(fx - 7, y - 12, fx, y - 22 + Math.sin(t * 12 + i) * 3);
+      ctx.quadraticCurveTo(fx + 7, y - 12, fx, y + 8);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#2c2c34';
+  ellipse(ctx, x + w / 2, y + 8, w / 2, 12);
+  ctx.fillStyle = '#3d3d46';
+  ellipse(ctx, x + w / 2, y + 4, w / 2 - 6, 9);
+  ctx.fillStyle = '#1d1d22';
+  ctx.fillRect(x + w + 2, y - 2, 30, 8);
+  if (hot) {
+    ctx.fillStyle = '#ff6b1a';
+    ellipse(ctx, x + w / 2, y + 4, w / 2 - 12, 6);
+  }
+}
+
+function drawGravy(ctx, x, y, w) {
+  ctx.fillStyle = 'rgba(120,72,30,0.75)';
+  ellipse(ctx, x + w / 2, y, w / 2, 10);
+  ctx.fillStyle = 'rgba(255,220,150,0.35)';
+  ellipse(ctx, x + w / 2 - 14, y - 3, w / 4, 4);
+  ctx.fillStyle = 'rgba(90,50,16,0.6)';
+  ellipse(ctx, x + w / 2 + 20, y + 2, 8, 3);
+  ellipse(ctx, x + w / 2 - 30, y + 3, 6, 2);
+}
+
+function drawPie(ctx, x, y, t, bob) {
+  const yy = y + Math.sin(t * 3 + bob) * 3;
+  ctx.save();
+  ctx.translate(x, yy);
+  ctx.rotate(-0.15);
+  // A golden slice of pumpkin pie with a cream dollop.
+  ctx.fillStyle = '#d35400';
+  ctx.beginPath();
+  ctx.moveTo(0, -16);
+  ctx.lineTo(20, 12);
+  ctx.lineTo(-20, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#a4713a';
+  ctx.beginPath();
+  ctx.moveTo(-20, 12);
+  ctx.lineTo(20, 12);
+  ctx.lineTo(16, 18);
+  ctx.lineTo(-16, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ellipse(ctx, -2, -10, 7, 6);
+  ctx.fillStyle = '#f1c40f';
+  ellipse(ctx, 8, 2, 3, 3);
+  ctx.restore();
+}
+
+function drawCrate(ctx, x, y, w, h) {
+  ctx.fillStyle = '#a4713a';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#6e4526';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.moveTo(x + w, y);
+  ctx.lineTo(x, y + h);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(110,69,38,0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h / 3);
+  ctx.lineTo(x + w, y + h / 3);
+  ctx.moveTo(x, y + (2 * h) / 3);
+  ctx.lineTo(x + w, y + (2 * h) / 3);
+  ctx.stroke();
+}
+
 // --- Ground: dirt with speckles outdoors, wood floor indoors --------------
 function drawGround(ctx, stage, camX, t) {
   ctx.fillStyle = stage.ground;
   ctx.fillRect(0, GROUND_Y, VIEW.width, VIEW.height - GROUND_Y);
   ctx.fillStyle = stage.grass;
   ctx.fillRect(0, GROUND_Y, VIEW.width, 10);
-  if (stage.id === 'farmyard') {
+  if (stage.id === 'farmyard' || stage.id === 'garden') {
     // Dirt speckles and grass tufts, deterministic per world segment.
     const seg = Math.floor(camX / 70);
     for (let i = 0; i < 26; i += 1) {
@@ -733,7 +1092,7 @@ function drawGround(ctx, stage, camX, t) {
 export function drawHud(ctx, world, t) {
   const state = world.state;
   ctx.fillStyle = 'rgba(40,16,4,0.72)';
-  roundRect(ctx, 14, 12, 560, 52, 12);
+  roundRect(ctx, 14, 12, 660, 52, 12);
   ctx.fill();
   text(ctx, `SCORE ${state.score}`, 32, 38, 24, '#ffd166', 'left');
   text(ctx, `DIST ${state.distance}m`, 220, 38, 24, '#fdebd0', 'left');
@@ -747,6 +1106,19 @@ export function drawHud(ctx, world, t) {
     ctx.bezierCurveTo(hx - 12, hy - 4, hx - 6, hy - 12, hx, hy - 4);
     ctx.bezierCurveTo(hx + 6, hy - 12, hx + 12, hy - 4, hx, hy + 8);
     ctx.fill();
+  }
+  // Pumpkin-pie shield: a gold shield badge while it holds.
+  if (state.turkey.shield) {
+    ctx.fillStyle = '#f1c40f';
+    ctx.beginPath();
+    ctx.moveTo(516, 26);
+    ctx.lineTo(534, 26);
+    ctx.lineTo(534, 40);
+    ctx.quadraticCurveTo(534, 50, 525, 54);
+    ctx.quadraticCurveTo(516, 50, 516, 40);
+    ctx.closePath();
+    ctx.fill();
+    text(ctx, 'SHIELD', 544, 38, 16, '#ffd166', 'left');
   }
   // Stage badge, top right.
   const stage = STAGES[state.stage];
@@ -835,13 +1207,23 @@ export function drawWorld(ctx, world, camX, t) {
   for (const oven of world.level.ovens) {
     drawShadow(ctx, oven.x + oven.width / 2, GROUND_Y, oven.width * 0.6, 0);
   }
-  // Hay bales (drawn behind the turkey when it hides).
+  // Hay bales outdoors, wooden crates indoors (drawn behind the
+  // turkey when it hides).
   for (const bale of world.level.bales) {
-    drawHayBale(ctx, bale.x, GROUND_Y - bale.height, bale.width, bale.height);
+    if (bale.kind === 'crate') drawCrate(ctx, bale.x, GROUND_Y - bale.height, bale.width, bale.height);
+    else drawHayBale(ctx, bale.x, GROUND_Y - bale.height, bale.width, bale.height);
   }
   // Ovens.
   for (const oven of world.level.ovens) {
     drawOven(ctx, oven.x, GROUND_Y - 150, oven.width, oven.hot, t);
+  }
+  // Hot pans.
+  for (const pan of world.level.pans) {
+    drawHotPan(ctx, pan.x, GROUND_Y - 14, pan.width, pan.hot, t);
+  }
+  // Gravy puddles.
+  for (const puddle of world.level.puddles) {
+    drawGravy(ctx, puddle.x, GROUND_Y, puddle.width);
   }
   // Stuck knives.
   for (const knife of world.level.stuckKnives) {
@@ -854,6 +1236,14 @@ export function drawWorld(ctx, world, camX, t) {
   }
   for (const feather of world.level.feathers) {
     if (!feather.taken) drawFeather(ctx, feather.x, feather.y, t, feather.bob);
+  }
+  // Pumpkin-pie slices: the shield pickup.
+  for (const pie of world.level.pies) {
+    if (!pie.taken) drawPie(ctx, pie.x, pie.y, t, pie.bob);
+  }
+  // Rolling pins, rolling along the dining-room floor.
+  for (const pin of world.pins) {
+    drawRollingPin(ctx, pin.x, GROUND_Y - 12, pin.rot);
   }
   // Falling / thrown knives, with a telegraph for the ones still warning.
   for (const k of world.knives) {
@@ -897,6 +1287,20 @@ export function drawWorld(ctx, world, camX, t) {
     ctx.fillStyle = '#c0392b';
     text(ctx, '!', bx, by + 1, 26, '#c0392b', 'center');
   }
+  // The garden dog, whenever its kennel is on screen.
+  const dog = world.dog;
+  if (dog.x > camX - 100 && dog.x < camX + VIEW.width + 100) {
+    drawShadow(ctx, dog.x + dog.width / 2, GROUND_Y, dog.width * 0.6, 0);
+    drawDog(ctx, dog.x, dog.y, dog.width, dog.height, dog.facing, t, dog.mode === 'chase');
+    if (dog.mode === 'chase') {
+      const bx = dog.x + dog.width / 2;
+      const by = dog.y - 26 + Math.sin(t * 6) * 3;
+      ctx.fillStyle = '#fff';
+      ellipse(ctx, bx, by, 15, 15);
+      ctx.fillStyle = '#c0392b';
+      text(ctx, '!', bx, by + 1, 24, '#c0392b', 'center');
+    }
+  }
   const tk = s.turkey;
   const moving = Math.abs(tk.vx) > 20;
   drawShadow(ctx, tk.x + tk.width / 2, GROUND_Y, tk.width * 0.55, GROUND_Y - (tk.y + tk.height));
@@ -909,6 +1313,22 @@ export function drawWorld(ctx, world, camX, t) {
     squashX: tk.squashX,
     squashY: tk.squashY,
   });
+  // Pumpkin-pie shield: a golden ring around the turkey while it holds.
+  if (tk.shield) {
+    const cx = tk.x + tk.width / 2;
+    const cy = tk.y + tk.height / 2;
+    const pulse = 0.6 + Math.sin(t * 6) * 0.25;
+    ctx.strokeStyle = `rgba(241,196,15,${pulse})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 44, 48, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(241,196,15,${pulse * 0.5})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 52, 56, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   // Particles on top of the actors: feathers, sparks, dust, leaves.
   drawParticles(ctx, world);
   // Vision cone hint while the farmer patrols.
@@ -1001,13 +1421,13 @@ export function drawTitle(ctx, t, best) {
   outlineText(ctx, 'GOBBLE DASH', VIEW.width / 2, 118, 84, '#ffd166', 'center');
   outlineText(ctx, '— TURKEY RUN —', VIEW.width / 2, 182, 34, '#fdebd0', 'center');
   text(ctx, 'Thanksgiving is coming. The farmer wants YOU for dinner.', VIEW.width / 2, 232, 24, '#fff', 'center');
-  text(ctx, 'Run the farmyard, sneak through the barn, dodge the oven', VIEW.width / 2, 264, 24, '#fff', 'center');
-  text(ctx, 'and escape out the kitchen back door!', VIEW.width / 2, 296, 24, '#fff', 'center');
+  text(ctx, 'Run 1,200 m through 5 stages — farmyard, barn, garden,', VIEW.width / 2, 264, 24, '#fff', 'center');
+  text(ctx, 'kitchen and dining room — and out the door to freedom!', VIEW.width / 2, 296, 24, '#fff', 'center');
   drawPanel(ctx, VIEW.width / 2 - 330, 330, 660, 150, 18);
   text(ctx, 'ARROWS / WASD — run      SPACE — jump / air-dash', VIEW.width / 2, 362, 22, '#ffd166', 'center');
   text(ctx, 'DOWN — hide behind hay bales      SHIFT — dash', VIEW.width / 2, 396, 22, '#ffd166', 'center');
   text(ctx, 'Mouse — steer      P — pause      R — restart      M — mute', VIEW.width / 2, 430, 22, '#ffd166', 'center');
-  text(ctx, 'Corn +10   Feather +25   Near-miss +5   Combo builds x2', VIEW.width / 2, 462, 20, '#fdebd0', 'center');
+  text(ctx, 'Corn +10   Feather +25   Pie = shield   Near-miss +5   Combo to x2', VIEW.width / 2, 462, 20, '#fdebd0', 'center');
   const pulse = 0.75 + Math.sin(t * 4) * 0.25;
   ctx.fillStyle = `rgba(241,196,15,${pulse})`;
   // Button wider than its label, with room to spare: the text used to
@@ -1034,7 +1454,7 @@ export function drawOver(ctx, state, t) {
   drawPanel(ctx, VIEW.width / 2 - 330, 150, 660, 380, 18);
   if (state.outcome === 'escaped') {
     outlineText(ctx, 'ESCAPED!', VIEW.width / 2, 216, 64, '#7ee081', 'center');
-    text(ctx, 'You slipped out the kitchen back door —', VIEW.width / 2, 282, 24, '#fff', 'center');
+    text(ctx, 'You burst out the dining-room door —', VIEW.width / 2, 282, 24, '#fff', 'center');
     text(ctx, 'no turkey dinner tonight!', VIEW.width / 2, 314, 24, '#fff', 'center');
     drawTurkey(ctx, VIEW.width / 2 - 40, 360, 80, 72, 1, t, { run: false });
   } else {

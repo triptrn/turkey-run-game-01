@@ -101,6 +101,17 @@ export function createAudio() {
       tone(150, 0.18, 'square', 0.09, 95);
       tone(120, 0.14, 'square', 0.07, 80, 0.12);
     },
+    // The garden dog's bark: two short low yaps.
+    bark() {
+      tone(240, 0.08, 'square', 0.12, 150, 0);
+      tone(220, 0.1, 'square', 0.12, 130, 0.12);
+    },
+    // Pumpkin pie: a happy little three-note chime.
+    pie() {
+      tone(784, 0.1, 'triangle', 0.16, 784, 0);
+      tone(988, 0.1, 'triangle', 0.16, 988, 0.09);
+      tone(1175, 0.16, 'triangle', 0.16, 1175, 0.18);
+    },
     // Slide-whistle telegraph before a knife drops or is thrown.
     warn() {
       tone(1250, 0.42, 'sine', 0.09, 480);

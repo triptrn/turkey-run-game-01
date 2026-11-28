@@ -131,7 +131,7 @@ export function stageShot(name, world) {
     f.spottedFlash = 1;
     s.turkey.invuln = 0;
     s.score = 120;
-    world.message = 'Keep dashing — the kitchen is ahead!';
+    world.message = 'Keep dashing — the garden is ahead!';
     world.messageTime = 5;
     return { screen: SCREEN_PLAY, best: 120, cameraX: null };
   }
@@ -140,13 +140,13 @@ export function stageShot(name, world) {
     // knife drops and the farmer searches the room.
     runWithHops(world, 6);
     const tk = s.turkey;
-    tk.x = 5560;
+    tk.x = 8000;
     tk.y = GROUND_Y - tk.height;
     tk.facing = 1;
-    tk.checkpoint = 4930;
-    s.stage = 2;
-    s.distance = Math.floor(tk.x / 50);
-    s.score = 380;
+    tk.checkpoint = 7330;
+    s.stage = 3;
+    s.distance = Math.floor(tk.x / 10);
+    s.score = 560;
     s.lives = 2;
     tk.invuln = 0;
     const oven = world.level.ovens[0];
@@ -154,27 +154,59 @@ export function stageShot(name, world) {
     oven.hot = true;
     world.knives.push({ x: tk.x + 130, y: 190, vy: 480, kind: 'fall', rot: 0.3, thrown: false, warn: 0, minDist: 1e9, awarded: false });
     const f = s.farmer;
-    f.x = 5920;
+    f.x = 8400;
     f.y = GROUND_Y - f.height;
     f.mode = 'search';
     f.facing = -1;
     f.lastSeenX = tk.x;
     world.message = 'The oven is HOT — time your run!';
     world.messageTime = 5;
-    return { screen: SCREEN_PLAY, best: 380, cameraX: null };
+    return { screen: SCREEN_PLAY, best: 560, cameraX: null };
+  }
+  if (name === 'dining') {
+    // Dining room: a rolling pin mid-roll, a hot pan hissing, a pie
+    // waiting ahead, the turkey shielded and the farmer searching.
+    runWithHops(world, 6);
+    const tk = s.turkey;
+    tk.x = 10400;
+    tk.y = GROUND_Y - tk.height;
+    tk.facing = 1;
+    tk.checkpoint = 9730;
+    s.stage = 4;
+    s.distance = Math.floor(tk.x / 10);
+    s.score = 900;
+    s.lives = 2;
+    tk.invuln = 0;
+    tk.shield = true;
+    world.combo = 5;
+    world.comboTimer = 4;
+    world.pins.push({ x: tk.x + 320, vx: -190, rot: 0.6 });
+    const pan = world.level.pans[2];
+    pan.cycle = 0.3;
+    pan.hot = true;
+    world.level.pies.push({ x: 10620, y: GROUND_Y - 46, taken: false, bob: 0 });
+    const f = s.farmer;
+    f.x = 10800;
+    f.y = GROUND_Y - f.height;
+    f.mode = 'search';
+    f.facing = -1;
+    f.lastSeenX = tk.x;
+    world.message = 'Rolling pins! Jump them — pie ahead!';
+    world.messageTime = 5;
+    return { screen: SCREEN_PLAY, best: 900, cameraX: null };
   }
   if (name === 'end') {
-    // The escape: turkey at the kitchen back door, door open, score tallied.
+    // The escape: turkey at the dining-room door, door open, score tallied.
     s.turkey.x = ESCAPE_X - 90;
     s.turkey.y = GROUND_Y - s.turkey.height;
     s.turkey.facing = 1;
-    s.score = 640;
-    s.distance = Math.floor((ESCAPE_X - 90) / 50);
-    s.stage = 2;
+    s.score = 1200;
+    s.distance = Math.floor((ESCAPE_X - 90) / 10);
+    s.stage = 4;
     s.over = true;
     s.escaped = true;
     s.outcome = 'escaped';
-    return { screen: SCREEN_OVER, best: 640, cameraX: null };
+    return { screen: SCREEN_OVER, best: 1200, cameraX: null };
   }
   // start (and anything else): a calm title frame.
   runSteps(world, 2, []);

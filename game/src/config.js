@@ -1,11 +1,14 @@
 // Gobble Dash — Turkey Run: tuning and stage table.
 // One place for every number the rest of the game reads: canvas size,
-// physics, speeds, scoring, and the three stages of the escape.
+// physics, speeds, scoring, and the five stages of the escape — a
+// 1,200-metre run from the farmyard to the dining-room door.
 export const VIEW = { width: 1280, height: 720 };
 export const GROUND_Y = 612;
-export const LEVEL_LENGTH = 7200;
-export const ESCAPE_X = 6980;
+export const LEVEL_LENGTH = 12000;
+export const ESCAPE_X = 11780;
 export const STEP = 1 / 60;
+// One metre is ten pixels: the whole run is 1,200 m.
+export const PX_PER_METRE = 10;
 
 export const TURKEY = {
   width: 58,
@@ -40,6 +43,18 @@ export const FARMER = {
   windup: 0.5,
 };
 
+// The farmer's dog, loose in the garden: faster than a walking turkey,
+ // slower than a dash, and it gives up once it loses the scent.
+export const DOG = {
+  width: 56,
+  height: 40,
+  patrolSpeed: 60,
+  chaseSpeed: 168,
+  sightRange: 360,
+  giveUpTime: 1.8,
+  accel: 1400,
+};
+
 // A falling knife hangs in the air, whistling, this long before it
 // drops — the telegraph that makes every knife dodgeable.
 export const KNIFE_WARN = 0.5;
@@ -47,15 +62,19 @@ export const KNIFE_WARN = 0.5;
 export const SCORE = {
   corn: 10,
   feather: 25,
+  pie: 50,
   escapeBonus: 500,
   lifeBonus: 100,
   nearMiss: 5,
-  // Combo: each corn/feather in a row without a hit adds 25% more,
+  // Combo: each pickup in a row without a hit adds 25% more,
   // up to double. A hit resets it.
   comboStep: 0.25,
   comboMax: 2,
 };
 
+// Five stages, each 2,400 px (240 m) long, each with its own look and
+// its own hazards. The garden brings the dog; the dining room brings
+// rolling pins, hot pans and gravy to slip on.
 export const STAGES = [
   {
     id: 'farmyard',
@@ -82,21 +101,49 @@ export const STAGES = [
     grass: '#b98a3e',
     label: 'Stage 2 — Barn',
     hint: 'Knives drop from the loft! Hide behind the hay bales.',
-    knifeRate: 1.15,
+    knifeRate: 0.95,
     farmerBoost: 12,
+  },
+  {
+    id: 'garden',
+    name: 'GARDEN',
+    from: 4800,
+    to: 7200,
+    skyTop: '#7fb069',
+    skyBottom: '#dcefb3',
+    ground: '#5d7a3a',
+    grass: '#4c9a4c',
+    label: 'Stage 3 — Garden',
+    hint: 'The dog is loose! Dash past it and mind the knives.',
+    knifeRate: 0.4,
+    farmerBoost: 18,
   },
   {
     id: 'kitchen',
     name: 'KITCHEN',
-    from: 4800,
-    to: 7200,
+    from: 7200,
+    to: 9600,
     skyTop: '#5c2e1e',
     skyBottom: '#a34d2d',
     ground: '#4a2c1c',
     grass: '#c98f4e',
-    label: 'Stage 3 — Kitchen',
-    hint: 'The oven is hot and the knives are out. The back door is near!',
+    label: 'Stage 4 — Kitchen',
+    hint: 'The oven is hot and the pans are hissing. Time your run!',
     knifeRate: 0.7,
+    farmerBoost: 18,
+  },
+  {
+    id: 'dining',
+    name: 'DINING ROOM',
+    from: 9600,
+    to: 12000,
+    skyTop: '#3e2a4e',
+    skyBottom: '#8a5a7a',
+    ground: '#3a2430',
+    grass: '#c9a227',
+    label: 'Stage 5 — Dining Room',
+    hint: 'Rolling pins roll and gravy slows you. The door is near!',
+    knifeRate: 0.5,
     farmerBoost: 24,
   },
 ];
